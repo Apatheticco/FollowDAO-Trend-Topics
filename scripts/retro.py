@@ -9,15 +9,16 @@
 规则文字的改动只起草,用 ask.py 发群等用户批(默认不合入)。
 
 用法:
-  retro.py collect                 从 6 个来源抽错误,增量写 errors.tsv(去重,可反复跑)
+  retro.py collect                 从 7 个来源抽错误(第 7 个＝盲审分歧,retro1130),增量写 errors.tsv(去重,可反复跑)
   retro.py day [YYYY-MM-DD]        当日复盘:按错类分组 + 历史重犯次数 + 是否修过 + 修后是否又犯 → retro/<日期>.md
-  retro.py fix <错类> <层:用例|脚本|规则|数据> "<修了什么/在哪>"   登记一次修复(fixes.tsv)
+  retro.py fix <错类> <层:用例|脚本|规则|数据|预期> "<修了什么/在哪>"   登记一次修复(fixes.tsv);
+                                   「预期」只给工具拦截类:写前当轮拦下并给出改法、判定不再加层,此后该类记 🟢 不计重犯(retro1130)
   retro.py tag <错误id> <错类>      人工改错类(启发式分错了时)
   retro.py brief                   次日首扫 §0 读:最近一份复盘的「今天注意」
   retro.py week [天数=7]           学习有效性:每个修过的错类,修复后又犯几次(周报 ⑨)
   retro.py prune [天数=30]         减法候选(v3.7.22,用户 11-03 定):零拦截/多靠豁免/反复拦下未修/越修越多,day 末尾也会打印
-错类 = 来源·子类,如「复审挑战·撤因码」「复审挑战·数字」「工具拦截·涨跌幅不符」「漏建」「下游错标」。
-注入(回归):ACTIONS REJ UNLOGGED DOWNSTREAM_LOG COVERAGE_LOG ERRORS FIXES RETRO_DIR CHECK_HITS GATE_USAGE GATES。
+错类 = 来源·子类,如「复审挑战·撤因码」「复审挑战·数字」「工具拦截·涨跌幅不符」「漏建」「下游错标」「盲审·多撤·<撤因码>」。
+注入(回归):ACTIONS REJ UNLOGGED DOWNSTREAM_LOG COVERAGE_LOG BLIND_DISAGREE BLIND_DIR ERRORS FIXES RETRO_DIR CHECK_HITS GATE_USAGE GATES。
 """
 import os, re, sys, time, json, hashlib, datetime, collections
 
@@ -106,6 +107,70 @@ def gather():
     for p in _tsv(_p('COVERAGE_LOG', 'coverage.log.tsv')):
         if len(p) >= 5 and p[4] == '漏':
             out.append((int(p[0]), _eid('cov', _fmt_day(p[0]), p[2]), '漏建', p[2], f'{p[1]} {p[2]} {p[3]}%', '漏建对账'))
+    return out + blind_errors()
+
+
+def _blind_context_rcs():
+    """要附背景才判得了的撤因码,与 blind-audit.py 的 CONTEXT 同源(读不到时用 11-30 的三个)。"""
+    try:
+        import importlib.util as u
+        sp = u.spec_from_file_location('blind_audit', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blind-audit.py'))
+        m = u.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        return tuple(m.CONTEXT)
+    except Exception:
+        return ('重复', '反转错向', '事实错误')
+
+
+def blind_errors():
+    """retro1130:盲审分歧(用户每周只看题面判留/撤,唯一的外部真值)接进每晚复盘——此前只进周报规则梳理,
+    每晚复盘看不到「多撤/少撤」。先把不是生产判错的抽样口径问题分出来,否则会把抽样误差读成规则偏严
+    (11-30 架构 review 就把 W42–W48 的 19 道「你留生产撤」读成了系统性多撤;逐条核撤题时题面后,真判断分歧只剩 7 道)。
+    你=撤 生产=留 → 盲审·少撤
+    你=留 生产=撤 → 不是我撤的 / 撤题时题面≠抽样题面(撤后被系统改写) / 撤因要背景但抽样没附 → 盲审·抽样口径
+                  → 其余 → 盲审·多撤·<撤因码>(按撤因码分组,看是哪条规则偏严)"""
+    dis = _tsv(_p('BLIND_DISAGREE', 'blind-disagree.tsv'))
+    if not dis:
+        return []
+    import ledger
+    cull = {}
+    for r in ledger.rows():
+        if r[1] == 'cull' and r[2] not in ('-', ''):
+            m = re.match(r'\s*『([^』]+)』', r[4] or '')
+            cull[str(r[2])] = (r[3], m.group(1).strip() if m else None)
+    bd, samples = _p('BLIND_DIR', 'blind'), {}
+
+    def shown(wk, tid):
+        if wk not in samples:
+            try:
+                samples[wk] = {str(x['id']): x for x in json.load(open(os.path.join(bd, f'{wk}.json'), encoding='utf-8'))['items']}
+            except (OSError, ValueError, KeyError, TypeError):
+                samples[wk] = {}
+        return samples[wk].get(str(tid)) or {}
+
+    ctx_rcs = _blind_context_rcs()
+    out = []
+    for p in dis:
+        if len(p) < 5:
+            continue
+        wk, tid, you, title = p[1], p[2], p[3], (p[6] if len(p) > 6 else '')
+        why = ''
+        if you == '你=撤':
+            cls = '盲审·少撤'
+        elif tid not in cull:
+            cls, why = '盲审·抽样口径', '非我撤(后台/团队隐藏)'
+        else:
+            rc, ct = cull[tid]
+            it = shown(wk, tid)
+            st = it.get('title')
+            if ct and st and ct != st:
+                cls, why = '盲审·抽样口径', f'撤时『{ct[:30]}』≠抽样题面'
+            elif rc.startswith(ctx_rcs) and not it.get('context'):
+                cls, why = '盲审·抽样口径', f'撤因{rc}要背景才判得了,抽样没附'
+            else:
+                cls = '盲审·多撤·' + rc
+        text = f'{wk} {you}/{p[4]}' + (f' [{why}]' if why else '') + f' {title}'
+        out.append((int(p[0]), _eid('blind', wk, tid), cls, tid, text[:160], '盲审'))
     return out
 
 
@@ -157,9 +222,30 @@ def load_fixes():
     return out
 
 
+LEGACY_EXPECTED = ('不加层', '不再加层')
+# 当轮拦下/抽样口径这几类出现越多说明闸越起效,day/prune/week 都不计「修后又犯」(retro1130:week 原来没排除,
+#   周报 ⑨ 把「漏建·当轮拦下×371」列成修后又犯)
+GREEN_CLASSES = ('漏建·当轮拦下', '行情漂移·当轮拦下', '盲审·抽样口径')
+
+
+def expected_since(cls, fx):
+    """retro1130:工具拦截类最近一次登记是「预期」(或旧写法「不加层…/不再加层…」)→ 返回登记时刻(ms),否则 None。
+    由来:涨跌幅漂移、标题超长、准入线复测这类是工具写前当轮拦下并给出确切改法(没流出),每晚只能记「不加层」,
+    却仍被标 🔴「修过仍重犯」、逼着「换一层修」——11-16 起这样记了 10 次。只认工具拦截类:复审挑战/下游错标/纠错
+    是写后才发现的,不能判预期。之后再登记真修复(非预期层)即恢复正常判定。"""
+    if not cls.startswith('工具拦截') or not fx:
+        return None
+    last = max(fx, key=lambda f: f['ts'])
+    if last['layer'] == '预期' or last['desc'].startswith(LEGACY_EXPECTED):
+        return last['ts']
+    return None
+
+
 def cmd_fix(a):
-    if len(a) < 3 or a[1] not in ('用例', '脚本', '规则', '数据'):
-        sys.exit('用法: retro.py fix <错类> <用例|脚本|规则|数据> "<修了什么/在哪>"')
+    if len(a) < 3 or a[1] not in ('用例', '脚本', '规则', '数据', '预期'):
+        sys.exit('用法: retro.py fix <错类> <用例|脚本|规则|数据|预期> "<修了什么/在哪>"')
+    if a[1] == '预期' and not a[0].startswith('工具拦截'):
+        sys.exit('「预期」只给工具拦截类(写前当轮拦下);复审挑战/下游错标/纠错是写后才发现的,不能判预期')
     with open(FIX, 'a', encoding='utf-8') as f:
         f.write(f'{int(time.time() * 1000)}\t{a[0]}\t{a[1]}\t{a[2]}\n')
     print(f'✔ 已登记修复:{a[0]} → {a[1]}')
@@ -187,17 +273,22 @@ def cmd_day(a):
     by = collections.defaultdict(list)
     for e in today:
         by[e['cls']].append(e)
-    L = [f'# 复盘 {day}', '', f'当日错误 {len(today)} 条,{len(by)} 类(来源:复审员挑战/自审发现/纠错-自纠/工具拦截/下游错标/漏建)。', '']
+    L = [f'# 复盘 {day}', '', f'当日错误 {len(today)} 条,{len(by)} 类(来源:复审员挑战/自审发现/纠错-自纠/工具拦截/下游错标/漏建/盲审)。', '']
     watch = []
     for cls, es in sorted(by.items(), key=lambda kv: -len(kv[1])):
         hist = [e for e in errs.values() if e['cls'] == cls and e['day'] < day]
         fx = fixes.get(cls, [])
         last_fix = max((f['ts'] for f in fx), default=None)
         after = [e for e in es if last_fix and e['ts'] > last_fix]
+        ex = expected_since(cls, fx)
         if cls == '漏建·当轮拦下':
             state = '🟢 对账当轮拦下并已补建/弃建(流程起效,不计流出)'
         elif cls == '行情漂移·当轮拦下':
             state = '🟢 真写前工具重读拦下行情漂移(未流出,不计重犯)'
+        elif cls == '盲审·抽样口径':
+            state = '🟢 抽样口径问题,不是生产判错(非我撤/撤后题面被改写/撤因要背景但没附;v3.7.18、v3.7.40 已改出题)'
+        elif ex:
+            state = f'🟢 预期拦截({time.strftime("%m-%d", time.localtime(ex / 1000))} 判定:工具写前当轮拦下并给出改法,不计重犯)'
         elif after:
             state = f'🔴 修过({len(fx)}次)仍重犯——上次修法无效,换一层修(规则文字→脚本/用例)'
         elif fx and last_fix and all(e['ts'] <= last_fix for e in es):
@@ -312,7 +403,7 @@ def prune(days=30, errs=None, fixes=None, now=None):
         if cls.startswith('工具拦截') and k >= 5 and not fixes.get(cls):
             out.append(f'- ③ {cls}:近 {days} 天拦 {k} 次、一次没修——要么限制定错了(放宽/删),要么这一步交给工具做')
     for cls, fx in fixes.items():
-        if cls in ('漏建·当轮拦下', '行情漂移·当轮拦下'):   # 11-07 复盘:🟢 类=对账当轮捞出并补建,出现越多说明闸越起效,不是「越修越多」
+        if cls in GREEN_CLASSES or expected_since(cls, fx):   # 11-07 复盘:🟢 类=当轮捞出,出现越多说明闸越起效,不是「越修越多」;retro1130 加预期拦截与抽样口径
             continue
         last = max(f['ts'] for f in fx)
         again = [e for e in errs.values() if e['cls'] == cls and e['ts'] > last]
@@ -349,7 +440,7 @@ def week(days=7):
     for cls, fx in fixes.items():
         first = min(f['ts'] for f in fx)
         after = [e for e in errs.values() if e['cls'] == cls and e['ts'] > max(f['ts'] for f in fx)]
-        rows.append((cls, len(fx), len(after), fx[-1]['layer']))
+        rows.append((cls, len(fx), len(after), '预期' if (cls in GREEN_CLASSES or expected_since(cls, fx)) else max(fx, key=lambda f: f['ts'])['layer']))
     return len(wk), len({e['cls'] for e in wk}), rows
 
 
@@ -357,7 +448,10 @@ def cmd_week(a):
     n, c, rows = week(int(a[0]) if a else 7)
     print(f'近期错误 {n} 条 / {c} 类;修过的错类 {len(rows)} 个:')
     for cls, nf, na, layer in sorted(rows, key=lambda r: -r[2]):
-        print(f"  {'🔴' if na else '🟢'} {cls}:修 {nf} 次(最近一次在{layer}层),修后又犯 {na} 次")
+        if layer == '预期':
+            print(f"  🟢 {cls}:当轮拦下/预期拦截类,之后又出现 {na} 次不计重犯")
+        else:
+            print(f"  {'🔴' if na else '🟢'} {cls}:修 {nf} 次(最近一次在{layer}层),修后又犯 {na} 次")
 
 
 def main():

@@ -15,7 +15,10 @@
             用户 10-15 定「不算错标,默认等效」,判 OK 并在说明里标出
   正文不符  标题里的百分数正文一个都没有(改题后正文不重生成,或下游串了别的日期)  ← 只记录,不归我们修
   未见下游  资讯流里没找到这道题
-修法:topic.py update --id X --rc tag修正 --keywords "<去掉误导词>" 或 --tags '[]'(宁空不错标),改完重跑本脚本。
+修法(retro1130 按实测改):把触发词从它所在的地方拿掉——在关键词里改 --keywords,在标题里改 --title(用代码消歧;
+  中文词会经英文翻译带偏,如「比特币」→Bitcoin→BTC),同时 --tags '[]',改完重跑本脚本。只清 tags 不够:
+  10-15 TSM、11-30 BTDR 两次单独清 tags 都没修好;修好的几次(11-22 FLP、11-24 HPE)都同时去掉了触发词。
+  脚本按错标逐题打印「修法 <id>」,能定位的直接点名是哪个词、在哪儿。
 
 用法:
   downstream.py <run_ts>        本轮建过/改过标题或关键词/上线/恢复的题(台账 ts≥run_ts)＋近 72h 错标过仍在线的题(retro1122 回看)
@@ -232,6 +235,40 @@ def false_alarms(rows):
     return fa
 
 
+def fix_hint(t, wrong):
+    """retro1130:错标修法按触发词所在位置给。只清 tags 不够——10-15 TSM、11-30 BTDR 两次单独清 tags 都没修好,
+    修好的几次(11-22 FLP、11-24 HPE)都同时去掉了触发词(关键词或标题)。定位口径同 learn_clash(整词/前缀)＋撞名表(含中文词)。"""
+    if not wrong:
+        return "域不符:核对 --domain 与关键词是否指向同一个市场,改完重跑本脚本"
+    kws = [k.strip() for k in (t.get('keywords') or '').split(',') if k.strip()]
+    zh, en = t.get('original_title') or '', t.get('title') or ''
+    syms = {w.strip().upper().split('.')[0] for w in wrong if w.strip()}
+    hit = lambda u, s: u == s or (len(s) >= 3 and u.startswith(s))
+    in_kw, in_ti = [], []
+    for k in kws:
+        if any(hit(w.upper(), s) for w in WORD.findall(k) for s in syms) and k not in in_kw:
+            in_kw.append(k)
+    for text in (zh, en):
+        for w in WORD.findall(text):
+            if any(hit(w.upper(), s) for s in syms) and w not in in_ti:
+                in_ti.append(w)
+    for trig, sym, where, src, day in clash_hits(zh, kws):
+        if sym.upper() not in syms:
+            continue
+        if where == '关键词':   # 点名含触发词的那个关键词本身,不另列触发词(免得「Rocket Lab、LAB」重复)
+            in_kw += [k for k in kws if (trig in k if not trig.isascii() else trig in {w.upper() for w in WORD.findall(k)})]
+        else:
+            in_ti.append(trig)
+    parts = []
+    if in_kw:
+        parts.append(f"关键词里的「{'、'.join(dict.fromkeys(in_kw))}」去掉或换成不撞名的写法(--keywords)")
+    if in_ti:
+        parts.append(f"标题里的「{'、'.join(dict.fromkeys(in_ti))}」改掉(--title,用代码消歧;英文标题随中文重译)")
+    if not parts:
+        parts.append(f"没定位到是哪个词带出了 {','.join(sorted(syms))}:先查关键词、再查标题(中文词会经翻译带偏,如「比特币」→Bitcoin→BTC),从原处去掉")
+    return ';'.join(parts) + ";同时 --tags '[]'——只清 tags 不够(10-15 TSM、11-30 BTDR 单独清 tags 未修好),改完重跑本脚本"
+
+
 def judge(t, art):
     v = []
     at = art.get('asset_type')
@@ -328,8 +365,14 @@ def run(ids, show_all=False, watch=()):
                 print(f"   ⚠️ EN {i} 译错嫌疑:{x}——事实错就改中文措辞(rc 纠错-自纠)")
     except Exception as e:
         print(f'   ⚠️ 英文标题回读失败:{type(e).__name__}: {e}')
-    if bad_ids:
-        print("   修法: topic.py update --id <id> --rc tag修正 --keywords \"<去掉误导词>\" 或 --tags '[]'(宁空不错标),改完重跑")
+    for i in sorted(bad_ids, key=str):
+        t = tp.get(str(i)) or {}
+        wrong = []
+        for j, verdict, detail in rows:
+            if j == i and verdict == '错标':
+                m = re.match(r'下游挂到 ([^,]+(?:,[^,]+)*),本题标的', detail)
+                wrong += m.group(1).split(',') if m else []
+        print(f'   修法 {i}: ' + fix_hint(t, wrong))
     print(f"DOWNSTREAM: 回读={len(ids)} 匹配={n_match} 错标={n_bad} 正文不符={n_txt} 未见={n_miss}")
     return n_bad
 

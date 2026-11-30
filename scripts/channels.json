@@ -1,13 +1,13 @@
 {
  "_meta": {
-  "version": "v3.7.40",
+  "version": "v3.7.41",
   "purpose": "通道清单单一事实源——checklist.sh start 从此生成模板;改通道只改本文件,禁止在 SKILL/脚本里另立清单",
   "modes": [
    "刷新",
    "首扫"
   ],
   "note": "mode=both 两种模式都跑;mode=首扫 仅首扫。key 必须与历史 checklists.log.tsv 行名兼容(mark 用子串匹配)；v2.9.81 加 B0机审(机械闸产物,verify 强制)；v3.3.0 okx 三通道由 MCP 改为 okx.py 直连(用户 09-08 裁定去掉 OKX MCP)",
-  "changed": "v3.7.1 加「漏建对账」(第一个衡量漏建的数);v3.7.29(11-09) 首扫加「美股期货+夜盘」「本周前瞻(周一)」;v3.7.30(11-09) 加「权重同步」;v3.7.37(11-14 周报通读) 漏建对账补「突发」行与美股期货线、B0机审补⓪隔夜补射程;v3.7.38(11-21 周度同步包) 系统建status0过闸/下游回读 guard 改写;v3.7.39(11-28 W48 同步包) Wave5鲸鱼 fallback 链上红线改指针+Q22、漏建对账补突发库停更排查"
+  "changed": "v3.7.1 加「漏建对账」(第一个衡量漏建的数);v3.7.29(11-09) 首扫加「美股期货+夜盘」「本周前瞻(周一)」;v3.7.30(11-09) 加「权重同步」;v3.7.37(11-14 周报通读) 漏建对账补「突发」行与美股期货线、B0机审补⓪隔夜补射程;v3.7.38(11-21 周度同步包) 系统建status0过闸/下游回读 guard 改写;v3.7.39(11-28 W48 同步包) Wave5鲸鱼 fallback 链上红线改指针+Q22、漏建对账补突发库停更排查;v3.7.41(12-01) 加「摘要影子对照」——11-30 review 第 4 项影子试跑,两轮过了再把新闻/价格/看板通道改走 digest.py"
  },
  "channels": [
   {
@@ -62,6 +62,13 @@
    "mode": "both",
    "call": "news query 不传asset_type",
    "guard": "tradfi头条news已砍(quirk④每次返0)"
+  },
+  {
+   "key": "摘要影子对照",
+   "mode": "both",
+   "call": "~/.trend-scout/digest.py all(§1 与扫描同波跑,首扫自动现拉 24h);§5 自审前跑 ~/.trend-scout/digest.py check <run_ts>",
+   "guard": "12-01 影子试跑(11-30 review 第 4 项,用户 12-01「4做」;计划与三行见 ~/.trend-scout/trial-digest.md):原 news事件面/价格10币/金/油/美元/B0console 通道本轮照跑,摘要只做对照、不替代;填法=「✅(DIGEST-CHECK: 新建/恢复=N 摘要可见=a 别的通道=b 新闻外=c 漏=0 价格=齐)」;漏≥1 或价格缺→记 ⚠️,报告「我自己发现的错」写明摘要漏了哪条、原通道里它在哪;两轮都过才切换,切换前不动其它通道",
+   "fallback": "digest.py 退出码 2(新闻取数报错或价格缺)→ 记 ⚠️ 写清缺什么;原通道照跑不受影响"
   },
   {
    "key": "Wave5鲸鱼",
@@ -128,7 +135,7 @@
    "key": "下游回读",
    "mode": "both",
    "call": "~/.trend-scout/downstream.py <run_ts>（v3.7.0 回读本轮建/改/上线题在 Followin 资讯流的成品:下游标的/领域挂对没有;topic.py 建题时已逐条回读,收尾再全量跑一次）",
-   "guard": "填法=末行 DOWNSTREAM: 回读=N 匹配=M 错标=K…;错标/域不符≥1 当轮 topic.py update --rc tag修正 --keywords \"<去掉误导词>\" 改到 0 再 mark(10-15 RKLB 关键词 Neutron→NTRN 币);清 tag(--tags '[]')实测不生效,下游按关键词实时匹配;同名代币化股票/股票永续(TSM→Robinhood Chain TSM)按用户 10-15 定为等效、不算错标;「正文不符」只记录不必修;本轮无建改题填「✅(0:本轮无建改题)」;英文标题与翻译哨兵(en_title_warns)建题时只等 16 秒,等不到的在本步统一打印,⚠️ 由人判要不要改中文措辞(11-20)",
+   "guard": "填法=末行 DOWNSTREAM: 回读=N 匹配=M 错标=K…;错标/域不符≥1 当轮按脚本打印的「修法 <id>」把触发词从关键词或标题里拿掉、同时 --tags '[]'(topic.py update --rc tag修正),改到 0 再 mark(10-15 RKLB 关键词 Neutron→NTRN 币;11-30 标题「比特币矿企」→BTC);只清 tag 不够——10-15 TSM、11-30 BTDR 单独清 tags 都没修好,修好的几次都同时去掉了触发词(retro1130);同名代币化股票/股票永续(TSM→Robinhood Chain TSM)按用户 10-15 定为等效、不算错标;「正文不符」只记录不必修;本轮无建改题填「✅(0:本轮无建改题)」;英文标题与翻译哨兵(en_title_warns)建题时只等 16 秒,等不到的在本步统一打印,⚠️ 由人判要不要改中文措辞(11-20)",
    "fallback": "资讯流取数失败→ topic.py get --lang en 核英文标题+记 ⚠️半盲,下轮补跑"
   },
   {

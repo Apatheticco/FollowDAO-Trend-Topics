@@ -13,6 +13,7 @@ _GU_PROD="$D/gate-usage.tsv"; _GUG0=$(grep -c $'\tgrep\t价格$' "$_GU_PROD" 2>/
 export GATE_USAGE="$(mktemp)"
 # 撞名表/等效表(11-10):回归用空表,生产表里登记的词不许影响旧用例,用例也不许往生产表里写
 export DS_CLASH="$(mktemp)" DS_NAMES="$(mktemp)"; echo '{}' > "$DS_NAMES"
+export BLIND_DISAGREE="$(mktemp)"   # retro1130:retro.gather 读盲审分歧,回归默认给空表,免得读到生产数据
 # 11-10:「建题前须有本轮 B0」这道检查读的是生产 b0-latest.json 的新旧——轮外跑回归、B0 超 2 小时时,凡是走 topic.py create 的旧用例
 #   全被它先拦下(11-10 12:30 实测 12 条假失败)。回归里统一关掉;这道检查自己的用例(q1107)用 env -u 单独打开。
 export TS_NO_B0CHECK=1
@@ -2571,6 +2572,59 @@ import downstream as d
 a=d.clash_hits('比特币矿企股盘中走强，BTDR涨15%',['BTDR','IREN']); b=d.clash_hits('矿企算力股盘中走强',['BTDR','比特币矿企']); c=d.clash_hits('矿企算力股盘中走强',['BTDR']); e=d.clash_hits('比特币矿企股走强',['BTC'])
 print([x[2] for x in a]==['标题'], [x[2] for x in b]==['关键词'], c==[], e==[])" 2>/dev/null | tail -1)
 n=$((n+1)); [ "$_dz" = "True True True True" ] || { echo "❌ retro1130[撞名表中文]: 中文触发词应按子串命中标题/关键词、未出现不命中、本题即该符号不算,得 $_dz"; fail=$((fail+1)); }
+# retro1130:错标修法按触发词位置逐题给(标题里的中文词/关键词/定位不到三种),且不再说「或清 tags」二选一
+_DH="$(mktemp -d)"; echo '{}' > "$_DH/names.json"
+printf '1796051000000\t比特币矿企\tBTC\t手工\t10000004110\t\n' > "$_DH/clash.tsv"
+printf '%s' '[{"title":"Bitcoin mining stocks rallied, BTDR up 15%","asset_type":"tradfi","asset_types":["BTC"],"content":"x"},{"title":"Rocket Lab Q3 loss","asset_type":"tradfi","asset_types":["LAB"],"content":"x"},{"title":"Quiet topic","asset_type":"tradfi","asset_types":["NTRN"],"content":"x"}]' > "$_DH/feed.json"
+printf '%s' '[{"id":21,"domain":"tradfi","status":0,"title":"比特币矿企股盘中走强，BTDR涨15%","title_en":"Bitcoin mining stocks rallied, BTDR up 15%","keywords":"BTDR,IREN"},{"id":22,"domain":"tradfi","status":0,"title":"Rocket Lab三季度亏损超预期，RKLB夜盘跌7%","title_en":"Rocket Lab Q3 loss","keywords":"RKLB,Rocket Lab"},{"id":23,"domain":"tradfi","status":0,"title":"某公司公告","title_en":"Quiet topic","keywords":"XYZ"}]' > "$_DH/tps.json"
+_dho=$(DOWNSTREAM_FEED="$_DH/feed.json" DOWNSTREAM_TOPICS="$_DH/tps.json" DOWNSTREAM_LOG="$_DH/ds.log" DS_CLASH="$_DH/clash.tsv" DS_NAMES="$_DH/names.json" python3 "$D/downstream.py" --ids 21,22,23 2>&1)
+n=$((n+1)); { echo "$_dho" | grep -q '修法 21: .*标题里的「比特币矿企」' && echo "$_dho" | grep -q '修法 22: 关键词里的「Rocket Lab」' && echo "$_dho" | grep -q '修法 23: 没定位到' && echo "$_dho" | grep -q '只清 tags 不够' && ! echo "$_dho" | grep -q '宁空不错标'; } || { echo "❌ retro1130[错标修法]: 应逐题按位置给修法(标题中文词/关键词/定位不到)且不再提「或清 tags」二选一,得: $(echo "$_dho" | grep -E '修法|错标' | head -6)"; fail=$((fail+1)); }
+# retro1130:盲审分歧接进复盘——先分出抽样口径(非我撤/撤后题面被改写/撤因要背景但没附),其余按撤因码记「盲审·多撤·<码>」
+_RB="$(mktemp -d)"; mkdir -p "$_RB/b"
+printf '%s\n' $'1795000000000\tcull\t901\t缺诱因-未达线\t『题A涨6%』判据=未达线\t' $'1795000000001\tcull\t903\t归因-借源造因\t『旧题面』判据=借源\t' $'1795000000002\tcull\t905\t事实错误-数字\t『题E跌88%』判据=数字\t' $'1795000000003\tcull\t906\t事实错误-数字\t『题F跌9%』判据=数字\t' > "$_RB/a.tsv"
+printf '%s\n' $'1795100000000\t2026-W99\t901\t你=留\t生产=撤\ttradfi\t题A涨6%\tA' $'1795100000000\t2026-W99\t902\t你=留\t生产=撤\ttradfi\t非我撤题\tB' $'1795100000000\t2026-W99\t903\t你=留\t生产=撤\ttradfi\t新题面\tC' $'1795100000000\t2026-W99\t904\t你=撤\t生产=留\tcrypto\t留着的题\tD' $'1795100000000\t2026-W99\t905\t你=留\t生产=撤\ttradfi\t题E跌88%\tE' $'1795100000000\t2026-W99\t906\t你=留\t生产=撤\ttradfi\t题F跌9%\tF' > "$_RB/bd.tsv"
+printf '%s' '{"week":"2026-W99","items":[{"n":1,"id":"901","title":"题A涨6%","context":""},{"n":2,"id":"902","title":"非我撤题","context":""},{"n":3,"id":"903","title":"新题面","context":""},{"n":4,"id":"904","title":"留着的题","context":""},{"n":5,"id":"905","title":"题E跌88%","context":""},{"n":6,"id":"906","title":"题F跌9%","context":"附:撤时实测数字与标题不符"}]}' > "$_RB/b/2026-W99.json"
+_rbo=$(cd "$D" && ACTIONS="$_RB/a.tsv" BLIND_DISAGREE="$_RB/bd.tsv" BLIND_DIR="$_RB/b" python3 -c 'import retro; print(";".join(f"{e[3]}={e[2]}" for e in sorted(retro.blind_errors(), key=lambda e: e[3])))' 2>&1)
+n=$((n+1)); [ "$_rbo" = "901=盲审·多撤·缺诱因-未达线;902=盲审·抽样口径;903=盲审·抽样口径;904=盲审·少撤;905=盲审·抽样口径;906=盲审·多撤·事实错误-数字" ] || { echo "❌ retro1130[盲审接入]: 分类不对,得 $_rbo"; fail=$((fail+1)); }
+# retro1130:工具拦截类登记「预期」(或旧写法「不加层…」)后记 🟢 不计重犯、不进今天注意;非工具拦截类不认预期
+printf '%s\n' $'1796000000000\t工具拦截·标题闸FAIL(标题长度)\t预期\t写前当轮拦下并给出删几字' $'1796000000000\t工具拦截·涨跌幅不符\t用例\t不加层:行情漂移' $'1796000000000\t复审挑战·其他\t用例\t不加层:误写' > "$_RB/f.tsv"
+printf '%s\n' $'1797000000000\te1\t工具拦截·标题闸FAIL(标题长度)\t1\tx\t工具拦截\t2026-12-25' $'1797000000001\te2\t工具拦截·涨跌幅不符\t2\tx\t工具拦截\t2026-12-25' $'1797000000002\te3\t复审挑战·其他\t3\tx\t复审员\t2026-12-25' > "$_RB/e.tsv"
+_rdo=$(cd "$D" && ACTIONS=/dev/null REJ=/dev/null UNLOGGED=/dev/null DOWNSTREAM_LOG=/dev/null COVERAGE_LOG=/dev/null BLIND_DISAGREE=/dev/null ERRORS="$_RB/e.tsv" FIXES="$_RB/f.tsv" RETRO_DIR="$_RB/rd" python3 retro.py day 2026-12-25 2>&1)
+_rdn=$(echo "$_rdo" | awk '/^## 今天注意/{f=1;next} /^## /{f=0} f')
+n=$((n+1)); { echo "$_rdo" | grep -q '工具拦截·标题闸FAIL(标题长度) ×1  🟢 预期拦截' && echo "$_rdo" | grep -q '工具拦截·涨跌幅不符 ×1  🟢 预期拦截' && echo "$_rdo" | grep -q '复审挑战·其他 ×1  🔴' && echo "$_rdn" | grep -q '复审挑战·其他' && ! echo "$_rdn" | grep -q '工具拦截'; } || { echo "❌ retro1130[预期拦截]: 工具拦截类判预期应记 🟢 且不进今天注意,复审挑战不认预期,得: $(echo "$_rdo" | grep -E '^## ' | head -5)"; fail=$((fail+1)); }
+(cd "$D" && FIXES="$_RB/f2.tsv" python3 retro.py fix 复审挑战·其他 预期 "x" >/dev/null 2>&1); _rfx=$?
+n=$((n+1)); { [ "$_rfx" -ne 0 ] && [ ! -s "$_RB/f2.tsv" ]; } || { echo "❌ retro1130[预期拦截]: 非工具拦截类登记「预期」应被拒,退出码 $_rfx"; fail=$((fail+1)); }
+# retro1130:周报 ⑨ 用的 week() 也不把当轮拦下类算修后又犯(原来报「漏建·当轮拦下×371」)
+printf '%s\n' $'1796000000000\t漏建·当轮拦下\t脚本\t对账' >> "$_RB/f.tsv"; printf '%s\n' $'1797000000003\te4\t漏建·当轮拦下\tX\tx\t漏建对账\t2026-12-25' >> "$_RB/e.tsv"
+_rwk=$(cd "$D" && RETRO_COLLECT=0 ERRORS="$_RB/e.tsv" FIXES="$_RB/f.tsv" python3 -c 'import retro; n,c,rows=retro.week(3650); print(",".join(sorted(r[0] for r in rows if r[2]>0 and r[3]!="预期")))' 2>&1)
+n=$((n+1)); [ "$_rwk" = "复审挑战·其他" ] || { echo "❌ retro1130[周报⑨]: 修后又犯只应剩 复审挑战·其他,得 $_rwk"; fail=$((fail+1)); }
+rm -rf "$_RB"
+# 11-30 review 第 4 项 digest.py:新闻一条一行(开头 80 字+正文另提代码、去重、按时窗)、价格缺项标出、影子对照四分类
+_DG="$(mktemp -d)"; _NOW=1796100000000
+python3 - "$_DG" "$_NOW" <<'DGEOF'
+import json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+body = 'Bitcoin ETF outflows hit record as BTC slides below 60k amid weak demand from US funds today. Later ETH and SOL also fell; analysts cite MSTR selling.'
+lst = 'Market wrap: tokenized stocks and majors moved in a narrow range across venues this afternoon. Movers: AAA BBB CCC DDD EEE FFF GGG; also 某某科技 unveiled a chip.'
+dump = {'ts': now - 600000, 'range': '6h', 'errors': {}, 'pulls': {
+  'media': [{'ts': now - 3600000, 'src': 'media:article', 'name': 'coindesk.com', 'text': body},
+            {'ts': now - 3000000, 'src': 'media:article', 'name': 'wrap.io', 'text': lst}],
+  'telegram': [{'ts': now - 7200000, 'src': 'telegram:social', 'name': 'chan', 'text': body + ' (repost)'}],
+  'twitter': [{'ts': now - 36000000, 'src': 'twitter:social', 'name': 'old', 'text': 'stale tweet about OLDCOIN'}]}}
+json.dump(dump, open(f'{d}/dump.json', 'w'))
+coins = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'AVAX', 'LINK', 'XAUT', 'PAXG']   # 故意缺 HYPE
+json.dump([{'symbol': c + 'USDT', 'lastPrice': '100.50', 'priceChangePercent': '-1.5', 'quoteVolume': '250000000', 'closeTime': now} for c in coins], open(f'{d}/bn.json', 'w'))
+json.dump({s: [84.0, 83.0, 'FUTURE'] for s in ['CL=F', 'BZ=F', 'GC=F', 'DX-Y.NYB', '^VIX', 'SPY', 'QQQ', 'DIA']}, open(f'{d}/q.json', 'w'))
+json.dump([{'id': i, 'status': 0, 'created_at': '2026-12-01 10:00:00', 'keywords': k} for i, k in
+           [(101, 'SOL'), (103, 'GGG'), (104, '某某科技'), (105, 'QQQQ')]], open(f'{d}/b0.json', 'w'))
+open(f'{d}/a.tsv', 'w').write(''.join(f'{now - 600000 + i}\tcreate\t{i}\t纯行情-A定则\tx\t-\n' for i in (101, 103, 104, 105)))
+open(f'{d}/cov.tsv', 'w').write(f'{now - 900000}\t股\tGGG\t12.0\t有题\n')
+DGEOF
+_dga=$(cd "$D" && DIGEST_DUMP="$_DG/dump.json" DIGEST_NO_QUERY=1 DIGEST_BN_JSON="$_DG/bn.json" COVERAGE_QUOTES="$_DG/q.json" B0JSON="$_DG/b0.json" DIGEST_DIR="$_DG/out" DIGEST_NOW_MS=$_NOW python3 digest.py all --mode 刷新 2>&1); _dgrc=$?
+n=$((n+1)); { [ "$_dgrc" -eq 2 ] && echo "$_dga" | grep -q 'Bitcoin ETF outflows.*｜正文另提 ETH SOL MSTR$' && [ "$(echo "$_dga" | grep -c 'Bitcoin ETF outflows')" = 1 ] && ! echo "$_dga" | grep -q 'OLDCOIN' && echo "$_dga" | grep -q '｜正文另提 AAA BBB CCC DDD EEE FFF$' && echo "$_dga" | grep -q '^HYPE  取数失败' && echo "$_dga" | grep -q 'DIGEST: 新闻=2条 价格=18/19 缺=HYPE'; } || { echo "❌ digest[摘要]: 去重/时窗/正文另提代码/价格缺项/退出码不对(rc=$_dgrc): $(echo "$_dga" | grep -E '正文另提|取数失败|DIGEST' | head -4)"; fail=$((fail+1)); }
+_dgc=$(cd "$D" && ACTIONS="$_DG/a.tsv" B0JSON="$_DG/b0.json" COVERAGE_LOG="$_DG/cov.tsv" EVENTS=/dev/null DIGEST_DIR="$_DG/out" DIGEST_TRIAL="$_DG/t.tsv" DIGEST_NOW_MS=$_NOW python3 digest.py check $((_NOW - 1800000)) 2>&1); _dgcrc=$?
+n=$((n+1)); { [ "$_dgcrc" -eq 1 ] && echo "$_dgc" | grep -q 'DIGEST-CHECK: 新建/恢复=4 摘要可见=1 别的通道=1 新闻外=1 漏=1 价格=缺' && echo "$_dgc" | grep -q '103 只在正文·漏建对账' && echo "$_dgc" | grep -q '104 漏' && [ -s "$_DG/t.tsv" ]; } || { echo "❌ digest[影子对照]: 四分类/退出码/试跑记录不对(rc=$_dgcrc): $(echo "$_dgc" | tail -3)"; fail=$((fail+1)); }
+rm -rf "$_DG"
 echo '[]' > "$_A/tb0.json"
 _tpa(){ CONSOLE_FAKE="$_A/c.json" ACTIONS="$_A/ta.tsv" SNAPSHOTS="$_A/ts.tsv" REJ="$_A/tr.tsv" REJ_OK="$_A/tok.tsv" UNLOGGED="$_A/tu.tsv" B0JSON="$_A/tb0.json" CHECK_HITS="$_A/kh.tsv" DS_CLASH="$_A/clash.tsv" TS_NO_B0CHECK=1 TOPIC_NO_DOWNSTREAM=1 python3 "$D/topic.py" "$@" 2>&1; }
 _tpa create --domain tradfi --title 'Neutron首飞推迟至2027年，RKLB收跌7.8%' --keywords 'RKLB,Rocket Lab' --rc 有诱因-多源 --note '回归:撞名表应在写看板前拦' --pct 'RKLB=59.18/64.22' >/dev/null

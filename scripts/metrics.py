@@ -127,7 +127,7 @@ def main():
         os.environ['RETRO_COLLECT']='1'
         import retro
         _n,_c,_rows=retro.week(days)
-        _bad=[r for r in _rows if r[2]>0]
+        _bad=[r for r in _rows if r[2]>0 and r[3]!='预期']   # retro1130:判为预期拦截的工具拦截类再拦不算修后又犯
         P(f"\n## ⑨ 学习闭环：本周错误 {_n} 条 / {_c} 类；修过的错类 {len(_rows)} 个，修后又犯 {len(_bad)} 个" + ("（" + "、".join(f"{r[0]}×{r[2]}" for r in _bad) + "）" if _bad else ""))
     except Exception as _e:
         P(f"\n## ⑨ 学习闭环：⚠️ 计算失败 {type(_e).__name__}: {_e}")
