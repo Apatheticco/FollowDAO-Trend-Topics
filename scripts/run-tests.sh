@@ -2564,6 +2564,13 @@ print(t.ds_clash(T,['RKLB','Rocket Lab']) is not None, t.ds_clash(T,['RKLB','火
       t.ds_clash(T,['RKLB','Rocket Lab'],'撞名已核:回归') is None, t.ds_clash('LAB 24小时涨60%',['LAB']) is None,
       t.ds_clash('弗格森三季报强劲',['FERG','弗格森']) is not None)" 2>/dev/null | tail -1)
 n=$((n+1)); [ "$_dc" = "True True True True True" ] || { echo "❌ arch1110[撞名表]: 关键词命中应拦/仅标题不拦/撞名已核放行/本题即该符号不拦/前缀词应拦,得 $_dc"; fail=$((fail+1)); }
+# retro1130:撞名表中文触发词按子串比(11-30「比特币矿企」把 10000004110 下游挂到 BTC,登记后 clash_hits 仍返回空)
+printf '1796051000000\t比特币矿企\tBTC\t手工\t10000004110\t\n' > "$_A/clash_zh.tsv"
+_dz=$(cd "$D" && DS_CLASH="$_A/clash_zh.tsv" python3 -c "
+import downstream as d
+a=d.clash_hits('比特币矿企股盘中走强，BTDR涨15%',['BTDR','IREN']); b=d.clash_hits('矿企算力股盘中走强',['BTDR','比特币矿企']); c=d.clash_hits('矿企算力股盘中走强',['BTDR']); e=d.clash_hits('比特币矿企股走强',['BTC'])
+print([x[2] for x in a]==['标题'], [x[2] for x in b]==['关键词'], c==[], e==[])" 2>/dev/null | tail -1)
+n=$((n+1)); [ "$_dz" = "True True True True" ] || { echo "❌ retro1130[撞名表中文]: 中文触发词应按子串命中标题/关键词、未出现不命中、本题即该符号不算,得 $_dz"; fail=$((fail+1)); }
 echo '[]' > "$_A/tb0.json"
 _tpa(){ CONSOLE_FAKE="$_A/c.json" ACTIONS="$_A/ta.tsv" SNAPSHOTS="$_A/ts.tsv" REJ="$_A/tr.tsv" REJ_OK="$_A/tok.tsv" UNLOGGED="$_A/tu.tsv" B0JSON="$_A/tb0.json" CHECK_HITS="$_A/kh.tsv" DS_CLASH="$_A/clash.tsv" TS_NO_B0CHECK=1 TOPIC_NO_DOWNSTREAM=1 python3 "$D/topic.py" "$@" 2>&1; }
 _tpa create --domain tradfi --title 'Neutron首飞推迟至2027年，RKLB收跌7.8%' --keywords 'RKLB,Rocket Lab' --rc 有诱因-多源 --note '回归:撞名表应在写看板前拦' --pct 'RKLB=59.18/64.22' >/dev/null

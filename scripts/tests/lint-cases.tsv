@@ -24,3 +24,5 @@ AI概念股盘中普跌，PANW跌5.6%、CRWD跌4.5%	tradfi	!WARN:伪诱因
 中东局势升温，布伦特原油24小时涨2.6%报103美元	tradfi	!WARN:时段前缀
 某芯片股24小时涨12%	tradfi	WARN:时段前缀
 某项目注册用户突破100万	crypto	WARN:双要素-缺价格
+欧佩克+推迟产量决定至2027年6月，WTI跌0.1%	tradfi	WARN:价格腿噪声
+美联储维持利率不变，美元指数涨0.6%	tradfi	!WARN:价格腿噪声

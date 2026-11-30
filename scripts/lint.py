@@ -278,6 +278,10 @@ def lint_title(t, domain='crypto'):
     _lead, _sep, _rest = re.split(r'([，,])', t, maxsplit=1) if re.search(r'[，,]', t) else (t, '', '')
     if _sep and PAIR_LEAD.search(_lead) and PAIR_TAIL.search(_rest):
         out.append(('WARN','并列暗示因果',f'诱因「{_lead}」后又并列「{PAIR_TAIL.search(_rest).group(0)}」——源里须同句说它也因此而动,否则拆开或删(硬闸1:两件事并列同样算暗示因果)','retro1114'))
+    # retro1130:事件句后配 <0.5% 的价格腿=噪声当价格腿(4096 欧佩克+推迟决定,WTI跌0.1%:复审挑战·价格腿,修过 1 次仍重犯)
+    _pl = [float(x) for x in re.findall(r'[涨跌]\s*(\d+(?:\.\d+)?)%', t)]
+    if _sep and _pl and max(_pl) < 0.5:
+        out.append(('WARN','价格腿噪声',f'事件句后的涨跌幅最大只有 {max(_pl):g}%,<0.5% 是噪声不是价格反应,还暗示因果——换成过线的实测读数,否则按缺价格腿处置','retro1130'))
     if FORECAST.search(t): out.append(('INFO','预告题','豁免价格反应腿,禁拿事件前价格充数;同轮 event.sh add 挂承接','v2.9.57/65'))
     if AMOUNT.search(t): out.append(('INFO','量级自洽','写绝对金额前用市值除一次:成交额/市值>20倍、单日资金流/市值>50% 先当自己算错','v2.9.59'))
     return out

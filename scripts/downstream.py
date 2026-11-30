@@ -210,7 +210,13 @@ def clash_hits(title, kws):
             continue
         day = datetime.datetime.fromtimestamp(int(r[0]) / 1000).strftime('%m-%d')
         src = r[4] if len(r) > 4 else ''
-        if trig in kw_words:
+        if not trig.isascii():
+            # retro1130:中文触发词(11-30「比特币矿企」→BTC)按子串比,WORD 只切英文词、中文登记了也永远命中不到
+            if any(trig in k for k in kws):
+                out.append((trig, wrong, '关键词', src, day))
+            elif trig in (title or ''):
+                out.append((trig, wrong, '标题', src, day))
+        elif trig in kw_words:
             out.append((trig, wrong, '关键词', src, day))
         elif trig in ti_words:
             out.append((trig, wrong, '标题', src, day))
