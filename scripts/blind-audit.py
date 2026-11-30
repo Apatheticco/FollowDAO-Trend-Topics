@@ -24,16 +24,21 @@ ACT = os.environ.get('BLIND_ACTIONS') or os.path.join(D, 'actions.tsv')
 # v3.7.18(10-26 用户定「按你的建议调整出题」):W42/W43 的 8 道不一致里,2 道是系统/团队后台隐藏的(不是我的判断),
 #   4 道是因重复/反转撤的(盲审只看题面,看不到同日重复与之后的价格)。出题时:① 撤题只抽我落过 cull 账的;
 #   ② 重复/反转撤的题附一行背景,让盲审判的是「这条该不该在前台」,而不是「题面单看像不像好题」。
-CONTEXT = {'重复': '附:同期已有同标的同切面的题,本条与之重复', '反转错向': '附:之后实测方向已与标题相反'}
+CONTEXT = {'重复': '附:同期已有同标的同切面的题,本条与之重复', '反转错向': '附:之后实测方向已与标题相反', '事实错误': '附:撤时实测数字与标题不符(如数字已过时或方向已反)'}
+# 11-30 用户定(W48 盲审 5 道不一致里 3 道是系统在有效期内重写了标题:我撤的是旧题面,盲审看到的是新题面):
+#   撤题出题用撤题那一刻的题面(cull 备注开头『…』,topic.py/b0-cull 落账都这么写),取不到才退回看板现标题;
+#   事实错误-数字撤的题附背景(数字过时/方向已反单看题面看不出,与重复/反转同理)。
 
 
-def my_culls():
+def my_culls(with_title=False):
+    """{id: rc};with_title=True 时 {id: (rc, 撤题时题面或 None)}。同 id 多次撤以最后一次为准。"""
     out = {}
     try:
         for ln in open(ACT, encoding='utf-8'):
             c = ln.rstrip('\n').split('\t')
             if len(c) >= 4 and c[1] == 'cull' and c[2] not in ('-', ''):
-                out[c[2]] = c[3]
+                m = re.match(r'\s*『([^』]+)』', c[4] if len(c) > 4 else '')
+                out[c[2]] = (c[3], m.group(1).strip() if m else None) if with_title else c[3]
     except FileNotFoundError:
         pass
     return out
@@ -74,7 +79,8 @@ def cmd_sample(a):
     tp = [t for t in pool() if t.get('status') in (0, 3)]
     rnd = random.Random(wk)
     keep = [t for t in tp if t['status'] == 0]
-    mc = my_culls()
+    mct = my_culls(with_title=True)
+    mc = {k: v[0] for k, v in mct.items()}
     cull = [t for t in tp if t['status'] == 3 and str(t['id']) in mc]   # v3.7.18 只抽我撤的,后台隐藏的不算我的判断
     rnd.shuffle(keep)
     rnd.shuffle(cull)
@@ -82,7 +88,13 @@ def cmd_sample(a):
     pick = keep[:half] + cull[:n - min(half, len(keep))]
     pick = pick[:n]
     rnd.shuffle(pick)
-    items = [{'n': i + 1, 'id': str(t['id']), 'domain': t.get('domain'), 'title': t.get('original_title') or t.get('title'),
+    def _title(t):
+        if t['status'] == 3:
+            ct = mct.get(str(t['id']), (None, None))[1]
+            if ct:
+                return ct
+        return t.get('original_title') or t.get('title')
+    items = [{'n': i + 1, 'id': str(t['id']), 'domain': t.get('domain'), 'title': _title(t),
               'keywords': t.get('keywords'), 'created_at': t.get('created_at'), 'prod': '留' if t['status'] == 0 else '撤',
               'context': context_of(mc.get(str(t['id']))) if t['status'] == 3 else ''}
              for i, t in enumerate(pick)]

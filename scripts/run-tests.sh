@@ -1505,16 +1505,18 @@ echo '[["10-15 13:00","群主","Q1 做"],["10-15 13:01","张三","Q2 不同意"]
 _as=$(_ak sync)
 n=$((n+1)); echo "$_as" | grep -q 'Q1 .*按你的回复「做」' && echo "$_as" | grep -q 'Q2 .*到期没回,按默认「按默认撤」' && echo "$_as" | grep -q '张三.*非群主' \
   || { echo "❌ ask.py(v3.7.1): 群主回复算答复、到期按默认、非群主只作参考: $_as"; fail=$((fail+1)); }
-printf '%s' "[{\"id\":1,\"domain\":\"crypto\",\"status\":0,\"title\":\"甲\"},{\"id\":2,\"domain\":\"crypto\",\"status\":3,\"title\":\"乙\"},{\"id\":3,\"domain\":\"crypto\",\"status\":3,\"title\":\"丙(后台隐藏)\"}]" > "$_K/pool.json"
-printf '1\tcull\t2\t重复-同标的\tx\t-\n' > "$_K/bact.tsv"
+printf '%s' "[{\"id\":1,\"domain\":\"crypto\",\"status\":0,\"title\":\"甲\"},{\"id\":2,\"domain\":\"crypto\",\"status\":3,\"title\":\"乙\"},{\"id\":3,\"domain\":\"crypto\",\"status\":3,\"title\":\"丙(后台隐藏)\"},{\"id\":4,\"domain\":\"tradfi\",\"status\":3,\"title\":\"丁(系统撤后重写)\"}]" > "$_K/pool.json"
+printf '1\tcull\t2\t重复-同标的\tx\t-\n2\tcull\t4\t事实错误-数字\t『丁原题面跌15%%』判据=数字过时\t-\n' > "$_K/bact.tsv"
 _bl(){ BLIND_ACTIONS="$_K/bact.tsv" BLIND_DIR="$_K/b" BLIND_AUDIT="$_K/ba.tsv" BLIND_DISAGREE="$_K/bd.tsv" BLIND_B0="$_K/pool.json" ASK_NO_SEND=1 ASK_FAKE_MSGS="$_K/bm.json" python3 "$D/blind-audit.py" "$@" 2>&1; }
 _bl sample --week 2099-W01 >/dev/null
 # v3.7.18:后台隐藏的 3 不进样本;我撤的 2 带「重复」背景
 n=$((n+1)); python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));ids=[x['id'] for x in d['items']];c=[x['context'] for x in d['items'] if x['id']=='2'];assert '3' not in ids and c and '重复' in c[0]" || { echo "❌ blind-audit(v3.7.18): 后台隐藏题不应入样,重复撤题应附背景"; fail=$((fail+1)); }
+# 11-30 用户定:撤题出题用撤题时题面(系统重写后的新题面不算),事实错误-数字附背景
+n=$((n+1)); python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));x=[x for x in d['items'] if x['id']=='4'];assert x and x[0]['title']=='丁原题面跌15%' and '数字' in x[0]['context'], x" || { echo "❌ blind-audit(1130): 撤题应显示撤题时题面并附事实错误背景"; fail=$((fail+1)); }
 _w=$(python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));print([x['n'] for x in d['items'] if x['prod']=='留'][0])")
 echo "[[\"10-15 13:00\",\"群主\",\"盲审 2099-W01 撤 $_w\"]]" > "$_K/bm.json"
 _bs=$(_bl sync)
-n=$((n+1)); echo "$_bs" | grep -q '一致 0/2' && [ "$(wc -l < "$_K/bd.tsv" | tr -d ' ')" = "2" ] || { echo "❌ blind-audit(v3.7.1): 把留判撤、撤没列(=留)应 0/2 且写 2 条不一致: $_bs"; fail=$((fail+1)); }
+n=$((n+1)); echo "$_bs" | grep -q '一致 0/3' && [ "$(wc -l < "$_K/bd.tsv" | tr -d ' ')" = "3" ] || { echo "❌ blind-audit(v3.7.1): 把留判撤、撤没列(=留)应 0/3 且写 3 条不一致(1130 样本池加了第 4 题): $_bs"; fail=$((fail+1)); }
 n=$((n+1)); echo "$(_bl sync)" | grep -q '已录过' || { echo "❌ blind-audit(v3.7.1): 同一周重复回复应忽略"; fail=$((fail+1)); }
 rm -rf "$_K"
 
@@ -1939,7 +1941,10 @@ assert r==[3739], r
 assert [o['id'] for o in topic.opposite_after_create({'title':'恒指收跌3%','keywords':'恒生指数'},tw)]==[], '港股个股题不得算恒指同标的'
 assert [o['id'] for o in topic.opposite_after_create({'title':'韩股收跌3%，三星跌5%','keywords':'^KS11,三星电子'},tw)]==[9]
 PYR
-n=$((n+1)); _o=$(ACTIONS="$(mktemp)" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log-action.sh" note - 系统建放行 '判据=x；实测=y；落此code因=z' 2>&1); echo "$_o" | grep -q 'note 可用: .*留档' || { echo "❌ log-action(10-26 复盘): note rc 非枚举须列出可用码"; fail=$((fail+1)); }
+n=$((n+1)); _o=$(ACTIONS="$(mktemp)" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log-action.sh" note - 随手写的码 '判据=x；实测=y；落此code因=z' 2>&1); echo "$_o" | grep -q 'note 可用: .*留档' || { echo "❌ log-action(10-26 复盘): note rc 非枚举须列出可用码"; fail=$((fail+1)); }
+# retro1129:note rc 写成 系统建放行/系统题放行/弃建 → 自动记「留档」+备注首段,不再拒写
+_RA="$(mktemp)"; n=$((n+1)); ACTIONS="$_RA" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log-action.sh" note 99990129 系统题放行 'IBS被黑硬事件放行' >/dev/null 2>&1; awk -F'\t' '$2=="note" && $3=="99990129" && $4=="留档" && index($5,"系统建放行|IBS")==1' "$_RA" | grep -q . || { echo "❌ log-action(retro1129): note rc 系统题放行 应自动记 留档+备注首段 系统建放行|"; fail=$((fail+1)); }
+n=$((n+1)); ACTIONS="$_RA" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log-action.sh" note - 弃建 '弃建|THE|未达线|2026-11-29' >/dev/null 2>&1; awk -F'\t' '$2=="note" && $4=="留档" && $5=="弃建|THE|未达线|2026-11-29"' "$_RA" | grep -q . || { echo "❌ log-action(retro1129): note rc 弃建 且备注已带首段时不得重复拼接"; fail=$((fail+1)); }
 
 # ── 10-27 复盘:报道前缀冒号题不判 KOL 观点 / 四查成交额格按题面判 ──────────────────────
 n=$((n+1)); python3 - <<'PYQ' || { echo "❌ lint(10-27 复盘): 报道前缀不判KOL观点;成交额格须题面主张"; fail=$((fail+1)); }

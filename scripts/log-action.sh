@@ -145,6 +145,16 @@ if [ "$NOTE" = "-T" ]; then
 fi
 [ -n "$NOTE" ] || { echo "用法: log-action.sh <action> <id> <reason_code> <备注> [旧标题→新标题]"; echo "      log-action.sh codes | stats [天数] | cull-batch <rc> <备注> <id...>"; exit 1; }
 
+# retro1129(rc非枚举·note 写成「系统建放行」10-26、11-29 两次,修报错文案 5 次仍重犯):约定本就是「留档＋备注首段」,
+#   纯格式活交给脚本——note 的 rc 写成 系统建放行/系统题放行/弃建 时自动改记「留档」,原词拼到备注首段;其余非枚举照旧拦。
+if [ "$ACT" = note ]; then
+  case "$RC" in 系统建放行|系统题放行|弃建)
+    _NP="$RC"; [ "$_NP" = 系统题放行 ] && _NP=系统建放行
+    case "$NOTE" in "$_NP|"*) ;; *) NOTE="$_NP|$NOTE";; esac
+    echo "ℹ️ note rc「$RC」→ 记「留档」,备注首段「$_NP」(retro1129)"; RC=留档;;
+  esac
+fi
+
 echo "$ACT_ENUM" | tr ' ' '\n' | grep -qx "$ACT" || {
   echo "🚨 action 不在枚举内: $ACT"; echo "   合法值: $ACT_ENUM"
   echo "   (历史上 action 列长出过 203 种自造标签,导致归因无法聚合——这道闸就是防这个)"; reject "action非枚举:$ACT $ID"; }
