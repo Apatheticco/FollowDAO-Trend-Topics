@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "version": "v3.7.41",
+  "version": "v3.7.42",
   "purpose": "通道清单单一事实源——checklist.sh start 从此生成模板;改通道只改本文件,禁止在 SKILL/脚本里另立清单",
   "modes": [
    "刷新",

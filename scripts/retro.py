@@ -17,10 +17,12 @@
   retro.py brief                   次日首扫 §0 读:最近一份复盘的「今天注意」
   retro.py week [天数=7]           学习有效性:每个修过的错类,修复后又犯几次(周报 ⑨)
   retro.py prune [天数=30]         减法候选(v3.7.22,用户 11-03 定):零拦截/多靠豁免/反复拦下未修/越修越多,day 末尾也会打印
+  retro.py shadow restore|delete <检查名> ["说明"]   影子退役收尾(12-01):day 自动把零拦截满 30 天的检查放进影子期,
+                                   满 14 天 0 命中自动开问默认删除;有命中的复核后 restore 恢复拦截,删完代码记 delete
 错类 = 来源·子类,如「复审挑战·撤因码」「复审挑战·数字」「工具拦截·涨跌幅不符」「漏建」「下游错标」「盲审·多撤·<撤因码>」。
 注入(回归):ACTIONS REJ UNLOGGED DOWNSTREAM_LOG COVERAGE_LOG BLIND_DISAGREE BLIND_DIR ERRORS FIXES RETRO_DIR CHECK_HITS GATE_USAGE GATES。
 """
-import os, re, sys, time, json, hashlib, datetime, collections
+import os, re, sys, time, json, glob, hashlib, datetime, collections
 
 D = os.path.expanduser('~/.trend-scout')
 sys.path.insert(0, D)
@@ -77,14 +79,48 @@ def _eid(*parts):
     return hashlib.sha1('|'.join(str(x) for x in parts).encode()).hexdigest()[:10]
 
 
+GATE_NAME = {'闸1': '闸1归因', '闸2': '闸2双要素', '闸3': '闸3疑问句', '闸4': '闸4时段', '闸5': '闸5数字', '闸6': '闸6板块'}
+TAG_RE = re.compile(r'^(\d+)\|处置有误\|\s*\[(闸[1-6]|撤因码|漏送|前台不一致|豁免误用)\]')
+
+
+def _review_tags():
+    """{题id: [(复审 run_ts, 标签)]},从归档的复审员输出(reports/review-<run_ts>.md)读「处置有误」行的依据标签(12-01 起模板要求带)。"""
+    rd = os.environ.get('REPORTS_DIR') or os.path.join(D, 'reports')
+    out = collections.defaultdict(list)
+    for f in glob.glob(os.path.join(rd, 'review-*.md')):
+        m = re.search(r'review-(\d+)\.md$', f)
+        if not m:
+            continue
+        try:
+            for l in open(f, encoding='utf-8'):
+                t = TAG_RE.match(l)
+                if t:
+                    out[t.group(1)].append((int(m.group(1)), t.group(2)))
+        except OSError:
+            pass
+    return out
+
+
+def _review_tag(tid, ts, note, tags):
+    """12-01 学习回路 review 第 6 条:复审挑战按依据标签分错类(闸1~6/撤因码/漏送/前台不一致/豁免误用),取不到再退回备注正则。
+    先看我落账的备注里有没有抄标签,再看该题在挑战之前最近一份复审输出里的标签。"""
+    m = re.search(r'\[(闸[1-6]|撤因码|漏送|前台不一致|豁免误用)\]', note or '')
+    tag = m.group(1) if m else None
+    if not tag:
+        cand = [x for x in tags.get(str(tid), []) if x[0] <= int(ts)]
+        tag = max(cand)[1] if cand else None
+    return GATE_NAME.get(tag, tag) if tag else None
+
+
 def gather():
     """[(ts, eid, 错类, 题id, 摘要, 来源)]"""
     import ledger
     out = []
+    tags = _review_tags()
     for r in ledger.rows():
         ts, act, tid, rc, note = r[0], r[1], r[2], r[3], r[4]
         if rc == '复审员挑战' and re.search(r'成立', note) and not re.search(r'不成立', note):
-            out.append((ts, _eid('rv', ts, tid), '复审挑战·' + _sub(note), tid, note[:160], '复审员'))
+            out.append((ts, _eid('rv', ts, tid), '复审挑战·' + (_review_tag(tid, ts, note, tags) or _sub(note)), tid, note[:160], '复审员'))
         elif rc == '自审发现' and not routine_self(note):   # 10-15 retro:七查例行留痕不是错误,曾被误归「价格腿」;11-25 带轮次前缀(「23:00轮自审七查」)也认
             out.append((ts, _eid('self', ts, tid), '自审发现·' + _sub(note), tid, note[:160], '自审'))
         elif act == 'update' and rc == '纠错-自纠':
@@ -122,53 +158,59 @@ def _blind_context_rcs():
         return ('重复', '反转错向', '事实错误')
 
 
+_BC = {}
+
+
+def _blind_ctx():
+    if not _BC:
+        import ledger
+        cull = {}
+        for r in ledger.rows():
+            if r[1] == 'cull' and r[2] not in ('-', ''):
+                m = re.match(r'\s*『([^』]+)』', r[4] or '')
+                cull[str(r[2])] = (r[3], m.group(1).strip() if m else None)
+        _BC.update(cull=cull, bd=_p('BLIND_DIR', 'blind'), samples={}, ctx=_blind_context_rcs())
+    return _BC
+
+
+def classify_blind(wk, tid, you):
+    """一道盲审分歧 → (错类, 说明)。you 取「撤」「留」或「你=撤」「你=留」。qualify.py 资格线①也用这个口径扣掉抽样口径。
+    你=撤 生产=留 → 盲审·少撤
+    你=留 生产=撤 → 不是我撤的 / 撤题时题面≠抽样题面(撤后被系统改写) / 撤因要背景但抽样没附 → 盲审·抽样口径
+                  → 其余 → 盲审·多撤·<撤因码>(按撤因码分组,看是哪条规则偏严)"""
+    c = _blind_ctx()
+    if str(you).endswith('撤'):
+        return '盲审·少撤', ''
+    tid = str(tid)
+    if tid not in c['cull']:
+        return '盲审·抽样口径', '非我撤(后台/团队隐藏)'
+    rc, ct = c['cull'][tid]
+    if wk not in c['samples']:
+        try:
+            c['samples'][wk] = {str(x['id']): x for x in json.load(open(os.path.join(c['bd'], f'{wk}.json'), encoding='utf-8'))['items']}
+        except (OSError, ValueError, KeyError, TypeError):
+            c['samples'][wk] = {}
+    it = c['samples'][wk].get(tid) or {}
+    st = it.get('title')
+    if ct and st and ct != st:
+        return '盲审·抽样口径', f'撤时『{ct[:30]}』≠抽样题面'
+    if rc.startswith(c['ctx']) and not it.get('context'):
+        return '盲审·抽样口径', f'撤因{rc}要背景才判得了,抽样没附'
+    return '盲审·多撤·' + rc, ''
+
+
 def blind_errors():
     """retro1130:盲审分歧(用户每周只看题面判留/撤,唯一的外部真值)接进每晚复盘——此前只进周报规则梳理,
     每晚复盘看不到「多撤/少撤」。先把不是生产判错的抽样口径问题分出来,否则会把抽样误差读成规则偏严
     (11-30 架构 review 就把 W42–W48 的 19 道「你留生产撤」读成了系统性多撤;逐条核撤题时题面后,真判断分歧只剩 7 道)。
-    你=撤 生产=留 → 盲审·少撤
-    你=留 生产=撤 → 不是我撤的 / 撤题时题面≠抽样题面(撤后被系统改写) / 撤因要背景但抽样没附 → 盲审·抽样口径
-                  → 其余 → 盲审·多撤·<撤因码>(按撤因码分组,看是哪条规则偏严)"""
+    分类口径见 classify_blind。"""
     dis = _tsv(_p('BLIND_DISAGREE', 'blind-disagree.tsv'))
-    if not dis:
-        return []
-    import ledger
-    cull = {}
-    for r in ledger.rows():
-        if r[1] == 'cull' and r[2] not in ('-', ''):
-            m = re.match(r'\s*『([^』]+)』', r[4] or '')
-            cull[str(r[2])] = (r[3], m.group(1).strip() if m else None)
-    bd, samples = _p('BLIND_DIR', 'blind'), {}
-
-    def shown(wk, tid):
-        if wk not in samples:
-            try:
-                samples[wk] = {str(x['id']): x for x in json.load(open(os.path.join(bd, f'{wk}.json'), encoding='utf-8'))['items']}
-            except (OSError, ValueError, KeyError, TypeError):
-                samples[wk] = {}
-        return samples[wk].get(str(tid)) or {}
-
-    ctx_rcs = _blind_context_rcs()
     out = []
     for p in dis:
         if len(p) < 5:
             continue
         wk, tid, you, title = p[1], p[2], p[3], (p[6] if len(p) > 6 else '')
-        why = ''
-        if you == '你=撤':
-            cls = '盲审·少撤'
-        elif tid not in cull:
-            cls, why = '盲审·抽样口径', '非我撤(后台/团队隐藏)'
-        else:
-            rc, ct = cull[tid]
-            it = shown(wk, tid)
-            st = it.get('title')
-            if ct and st and ct != st:
-                cls, why = '盲审·抽样口径', f'撤时『{ct[:30]}』≠抽样题面'
-            elif rc.startswith(ctx_rcs) and not it.get('context'):
-                cls, why = '盲审·抽样口径', f'撤因{rc}要背景才判得了,抽样没附'
-            else:
-                cls = '盲审·多撤·' + rc
+        cls, why = classify_blind(wk, tid, you)
         text = f'{wk} {you}/{p[4]}' + (f' [{why}]' if why else '') + f' {title}'
         out.append((int(p[0]), _eid('blind', wk, tid), cls, tid, text[:160], '盲审'))
     return out
@@ -308,6 +350,7 @@ def cmd_day(a):
     L.append('## 今天注意(次日首扫 §0 由 retro.py brief 读出)')
     L += watch or ['- 无未修错类']
     L += [''] + prune(errs=errs, fixes=fixes)
+    L += [''] + shadow_cycle()
     L += ['', '## 修复动作(每晚复盘时填写)',
           '- 脚本/用例/数据层:直接改 → run-tests 全过 → 补一条能拦住同类错的用例 → `retro.py fix <错类> <层> "<说明>"`',
           '- 规则文字:起草补丁 → `ask.py open --q "合入规则补丁:…" --default "不合入" --deadline <次日 23:00>` → `ask.py post`',
@@ -412,6 +455,88 @@ def prune(days=30, errs=None, fixes=None, now=None):
     return L + (out or ['- 本晚无达标候选'])
 
 
+SHADOW_DAYS = 14
+
+
+def _shadow_path():
+    return _p('SHADOW_RETIRE', 'shadow-retire.tsv')
+
+
+def shadow_state():
+    """{检查名: (最后动作, 该动作时刻 ms, 备注)}"""
+    out = {}
+    for r in _tsv(_shadow_path()):
+        if len(r) >= 3:
+            out[r[2]] = (r[1], int(r[0]), r[3] if len(r) > 3 else '')
+    return out
+
+
+def zero_hit_checks(days=30, now=None):
+    """在册检查里近 days 天零拦截零豁免(零影子)的;检查计数不满 days 天返回 None。口径同 prune ①。"""
+    now = now or time.time()
+    cut = (now - days * 86400) * 1000
+    hits = _tsv(_p('CHECK_HITS', 'check-hits.tsv'))
+    ts = [int(r[0]) for r in hits if r and r[0].isdigit()]
+    if not ts or (now * 1000 - min(ts)) / 86400e3 < days:
+        return None
+    live = {r[1] for r in hits if len(r) >= 3 and int(r[0]) >= cut}
+    return sorted(n for n in check_inventory() if n not in live)
+
+
+def shadow_cycle(now=None):
+    """12-01 学习回路 review 第 2 条(用户「按你的建议都做」):减法默认值翻过来——
+    零拦截满 30 天的检查自动进影子期(只提示不拦,topic.py block 读 shadow-retire.tsv);影子满 SHADOW_DAYS 天:
+    期间 0 命中 → 开「要你定」默认删除(删代码要等问题到期/答复);有命中 → 列出来复核那几次是不是真错,是就恢复。返回报告行。"""
+    now = now or time.time()
+    st = shadow_state()
+    L = ['## 影子退役(零拦截满 30 天 → 只提示不拦 14 天 → 0 命中默认删)']
+    z = zero_hit_checks(now=now)
+    new = [n for n in (z or []) if n not in st]
+    if new:
+        with open(_shadow_path(), 'a', encoding='utf-8') as f:
+            for n in new:
+                f.write(f'{int(now * 1000)}\t影子\t{n}\t零拦截满 30 天自动进影子期\n')
+                st[n] = ('影子', int(now * 1000), '')
+        L.append(f'- 新进影子期 {len(new)} 个:{"、".join(new)}')
+    elif z is None:
+        L.append('- 检查计数不满 30 天,还不判零拦截')
+    hits = _tsv(_p('CHECK_HITS', 'check-hits.tsv'))
+    for n, (act, ts, _) in sorted(st.items()):
+        if act != '影子':
+            continue
+        sh = [r for r in hits if len(r) >= 3 and r[1] == n and r[2] == '影子' and int(r[0]) >= ts]
+        age = (now * 1000 - ts) / 86400e3
+        if age < SHADOW_DAYS:
+            L.append(f'- {n}:影子第 {age:.0f} 天,命中 {len(sh)} 次' + ('(看这几次是不是真错)' if sh else ''))
+        elif sh:
+            L.append(f'- {n}:影子期满,期间命中 {len(sh)} 次——复核这几次,真错就 `retro.py shadow restore {n}` 恢复拦截')
+        else:
+            try:
+                import subprocess
+                r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ask.py'), 'open',
+                                    '--q', f'删除检查 {n}:零拦截满 30 天＋影子期 {SHADOW_DAYS} 天 0 命中',
+                                    '--default', '删除', '--options', '删除|恢复',
+                                    '--deadline', time.strftime('%Y-%m-%d 23:00', time.localtime(now + 2 * 86400))],
+                                   capture_output=True, text=True)
+                q = (re.search(r'Q\d+', r.stdout) or [None])[0] if r.returncode == 0 else None
+            except Exception:
+                q = None
+            with open(_shadow_path(), 'a', encoding='utf-8') as f:
+                f.write(f'{int(now * 1000)}\t待删问\t{n}\t{q or "开问失败"}\n')
+            L.append(f'- {n}:影子期满 0 命中 → 已开「要你定」{q or "(开问失败,手动 ask.py open)"},默认删除——记得 ask.py post')
+    return L if len(L) > 1 else L + ['- 无']
+
+
+def cmd_shadow(a):
+    """retro.py shadow restore|delete <检查名> "<说明>":手动收尾一条影子期(恢复拦截 / 已删代码)。"""
+    if len(a) < 2 or a[0] not in ('restore', 'delete'):
+        sys.exit('用法: retro.py shadow restore|delete <检查名> ["说明"]')
+    act = '恢复' if a[0] == 'restore' else '删除'
+    with open(_shadow_path(), 'a', encoding='utf-8') as f:
+        f.write(f'{int(time.time() * 1000)}\t{act}\t{a[1]}\t{a[2] if len(a) > 2 else ""}\n')
+    print(f'✔ {a[1]} → {act}')
+
+
 def cmd_prune(a):
     print('\n'.join(prune(int(a[0]) if a else 30)))
 
@@ -461,7 +586,7 @@ def main():
         sys.exit(2)
     c, rest = a[0], a[1:]
     cmds = {'collect': lambda r: cmd_collect(), 'day': cmd_day, 'fix': cmd_fix, 'tag': cmd_tag,
-            'brief': lambda r: cmd_brief(), 'week': cmd_week, 'prune': cmd_prune}
+            'brief': lambda r: cmd_brief(), 'week': cmd_week, 'prune': cmd_prune, 'shadow': cmd_shadow}
     if c not in cmds:
         print(__doc__)
         sys.exit(2)

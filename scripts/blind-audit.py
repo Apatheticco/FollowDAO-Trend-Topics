@@ -7,6 +7,8 @@
 流程(全在群里异步完成):
   sample  从近 7 天看板题里抽 20 道(终态留 10 / 撤 10,不足就有多少抽多少),只留题面,存 blind/<周>.json
   post    发群:编号+域+题面(不给终态);你回「盲审 <周> 撤 3,7,12」(没列的都算留),全留回「盲审 <周> 全留」
+  post --chunk  12-01 起每天发一组(≤4 题,一天只发一次;前一组没回的在新组里提醒),回复「盲审 <周>-<组> 撤 6,8」/「盲审 <周>-<组> 全留」
+                (学习回路 review 第 4 条:7 周出题只有 5 周有回复,整批 20 题一次答门槛太高)
   sync    §0 开跑调:读群主回复 → 逐题与生产终态比对,写 blind-audit.tsv(ts 批 id 你 生产 一致),
           不一致的写 blind-disagree.tsv(周报规则梳理的输入,也是回归用例候选);打印一致率
   record <周> "<撤 3,7,12>"   不走群、手动录入同一格式
@@ -111,7 +113,75 @@ def _load(wk):
     return json.load(open(path, encoding='utf-8'))
 
 
+CHUNK = int(os.environ.get('BLIND_CHUNK') or 4)
+
+
+def _chunks(b):
+    it = b['items']
+    return [it[k:k + CHUNK] for k in range(0, len(it), CHUNK)]
+
+
+def _today():
+    return time.strftime('%Y-%m-%d', time.localtime(int(os.environ.get('BLIND_NOW_MS') or time.time() * 1000) / 1000))
+
+
+def _latest_week():
+    fs = sorted(f[:-5] for f in os.listdir(BD) if re.fullmatch(r'\d{4}-W\d{2}\.json', f)) if os.path.isdir(BD) else []
+    return fs[-1] if fs else None
+
+
+def _send(msg, key):
+    if os.environ.get('ASK_NO_SEND'):
+        print(msg)
+        return True
+    import ask
+    Lk = ask._lark()
+    cfg = Lk.cfg_load()
+    if not cfg.get('enabled') or not cfg.get('chat_id'):
+        sys.exit('Lark 未启用')
+    rc, data, err = Lk._cli(['im', '+messages-send', '--as', 'bot', '--chat-id', cfg['chat_id'], '--markdown', msg,
+                             '--idempotency-key', key, '--json'])
+    ok = rc == 0 and Lk._msg_id(data)
+    print(('✔ 已发群 ' + str(Lk._msg_id(data))) if ok else ('🚨 发群失败:' + str(err)[:200]))
+    return bool(ok)
+
+
+def cmd_post_chunk(a):
+    """每天一组(12-01 学习回路 review 第 4 条):最新一周样本里下一组没发过的;今天已发过就不发;前面发了没回的组在消息里提醒。"""
+    wk = a[a.index('--week') + 1] if '--week' in a else _latest_week()
+    if not wk:
+        print('BLIND: 还没有样本(周六 sample)')
+        return
+    path = os.path.join(BD, f'{wk}.json')
+    b = _load(wk)
+    posted = b.setdefault('posted_chunks', {})
+    if any(v.get('day') == _today() for v in posted.values()) and '--force' not in a:
+        print(f'BLIND: {wk} 今天已发过一组')
+        return
+    done = _recorded(wk)
+    chunks = _chunks(b)
+    nxt = next((k for k in range(1, len(chunks) + 1)
+                if str(k) not in posted and not all(x['id'] in done for x in chunks[k - 1])), None)   # 整周答过的(如 W48 11-30 整批回复)不再发
+    if nxt is None:
+        left = [k for k in range(1, len(chunks) + 1) if not all(x['id'] in done for x in chunks[k - 1])]
+        print(f'BLIND: {wk} 各组都已发' + (f',第 {",".join(map(str, left))} 组还没回' if left else ',全部答完'))
+        return
+    items = chunks[nxt - 1]
+    pend = [k for k in sorted(map(int, posted)) if not all(x['id'] in done for x in chunks[k - 1])]
+    L = [f'🔍 **今日盲审 {wk} 第 {nxt}/{len(chunks)} 组**({len(items)} 题,只看题面判「留」还是「撤」,约 1 分钟)',
+         f'回复:**盲审 {wk}-{nxt} 撤 {items[0]["n"]}**(写题号,没列的都算留);全留回 **盲审 {wk}-{nxt} 全留**。']
+    for x in items:
+        L.append(f"{x['n']}. [{'币' if x['domain'] == 'crypto' else '美股/宏观'}] {x['title']}" + (f"({x['context']})" if x.get('context') else ''))
+    if pend:
+        L.append(f'(第 {"、".join(map(str, pend))} 组还没回,可以一起回:盲审 {wk}-<组号> …)')
+    if _send('\n'.join(L), f'blind-{wk}-{nxt}'):
+        posted[str(nxt)] = {'day': _today(), 'ts': int(time.time() * 1000)}
+        json.dump(b, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
 def cmd_post(a):
+    if '--chunk' in a:
+        return cmd_post_chunk(a)
     wk = a[0] if a and not a[0].startswith('--') else week_id()
     b = _load(wk)
     L = [f'🔍 **本周盲审 {wk}**（{len(b["items"])} 题，只看题面判「留」还是「撤」，约 10 分钟）',
@@ -133,40 +203,47 @@ def cmd_post(a):
     print(('✔ 已发群 ' + str(Lk._msg_id(data))) if rc == 0 and Lk._msg_id(data) else ('🚨 发群失败:' + str(err)[:200]))
 
 
-REPLY = re.compile(r'盲审\s*(\d{4}-W\d{2})\s*(全留|撤\s*([\d,，、\s]+))')
+REPLY = re.compile(r'盲审\s*(\d{4}-W\d{2})(?:-(\d+))?\s*(全留|撤\s*([\d,，、\s]+))')
 
 
-def _done():
+def _recorded(wk):
+    """该周已录过答案的题 id(12-01 起按题记,拆组回复时只录这一组没录过的)。"""
     s = set()
     if os.path.exists(OUT):
         for l in open(OUT, encoding='utf-8'):
             x = l.split('\t')
-            if len(x) > 2:
-                s.add(x[1])
+            if len(x) > 2 and x[1] == wk:
+                s.add(x[2])
     return s
 
 
-def record(wk, spec, src='手动'):
-    if wk in _done():
-        print(f'ℹ️ {wk} 已录过,忽略重复回复')
-        return
+def record(wk, spec, src='手动', chunk=None):
     b = _load(wk)
     m = re.match(r'\s*(全留|撤\s*([\d,，、\s]+))', spec)
     if not m:
         sys.exit('格式:「撤 3,7,12」或「全留」')
+    scope = _chunks(b)[int(chunk) - 1] if chunk and 0 < int(chunk) <= len(_chunks(b)) else b['items']
+    done = _recorded(wk)
+    todo = [x for x in scope if x['id'] not in done]
+    if not todo:
+        print(f'ℹ️ {wk}' + (f'-{chunk}' if chunk else '') + ' 已录过,忽略重复回复')
+        return
     culled = set() if m.group(1) == '全留' else {int(x) for x in re.findall(r'\d+', m.group(2))}
+    stray = sorted(culled - {x['n'] for x in scope})
+    if stray:
+        print(f'⚠️ 题号 {stray} 不在{"第 " + str(chunk) + " 组" if chunk else "本周样本"}里,忽略')
     now = int(time.time() * 1000)
     agree = 0
     with open(OUT, 'a', encoding='utf-8') as f, open(DIS, 'a', encoding='utf-8') as g:
-        for x in b['items']:
+        for x in todo:
             you = '撤' if x['n'] in culled else '留'
             ok = you == x['prod']
             agree += ok
             f.write(f"{now}\t{wk}\t{x['id']}\t{you}\t{x['prod']}\t{int(ok)}\n")
             if not ok:
                 g.write(f"{now}\t{wk}\t{x['id']}\t你={you}\t生产={x['prod']}\t{x['domain']}\t{x['title']}\t{x.get('keywords') or ''}\n")
-    n = len(b['items'])
-    print(f'✔ 盲审 {wk}({src}):一致 {agree}/{n} = {agree / max(1, n):.0%};不一致 {n - agree} 题已写 blind-disagree.tsv')
+    n = len(todo)
+    print(f'✔ 盲审 {wk}' + (f'-{chunk}' if chunk else '') + f'({src}):一致 {agree}/{n} = {agree / max(1, n):.0%};不一致 {n - agree} 题已写 blind-disagree.tsv')
 
 
 def cmd_sync(a):
@@ -181,7 +258,7 @@ def cmd_sync(a):
                 continue
             if not os.path.exists(os.path.join(BD, f'{m.group(1)}.json')):
                 continue
-            record(m.group(1), m.group(2), src=f'群 {ts}')
+            record(m.group(1), m.group(3), src=f'群 {ts}', chunk=m.group(2))
             hit += 1
     if not hit:
         print('BLIND: 无新盲审回复')
@@ -194,8 +271,11 @@ def main():
         sys.exit(2)
     if a[0] == 'record':
         if len(a) < 3:
-            sys.exit('用法: blind-audit.py record <周> "<撤 3,7,12|全留>"')
-        record(a[1], a[2])
+            sys.exit('用法: blind-audit.py record <周>[-<组>] "<撤 3,7,12|全留>"')
+        m = re.fullmatch(r'(\d{4}-W\d{2})(?:-(\d+))?', a[1])
+        if not m:
+            sys.exit('周写成 2026-W49,分组写成 2026-W49-2')
+        record(m.group(1), a[2], chunk=m.group(2))
     else:
         {'sample': cmd_sample, 'post': cmd_post, 'sync': cmd_sync}[a[0]](a[1:])
 

@@ -53,6 +53,28 @@ def hit(check, outcome, act, tid, rc):
     _append('CHECK_HITS', 'check-hits.tsv', [_now(), check, outcome, act, tid, rc])
 
 
+_SHADOW = None
+
+
+def shadowed():
+    """12-01 学习回路 review 第 2 条(用户「按你的建议都做」):影子退役中的检查名集合。shadow-retire.tsv 由 retro.py day 维护:
+    零拦截满 30 天的检查自动进影子期——命中时只提示不拦、记 check-hits「影子」,两周后据此定删不删(此前减法只列不减,
+    11-10→11-28 topic.py 1364→1677 行、退役≈0)。每个检查以最后一行为准:影子=提示不拦,恢复/删除=不在影子期。"""
+    global _SHADOW
+    if _SHADOW is None:
+        last = {}
+        p = os.environ.get('SHADOW_RETIRE') or os.path.join(D, 'shadow-retire.tsv')
+        try:
+            for l in open(p, encoding='utf-8'):
+                c = l.rstrip('\n').split('\t')
+                if len(c) >= 3 and c[0].isdigit():
+                    last[c[2]] = c[1]
+        except OSError:
+            pass
+        _SHADOW = {k for k, v in last.items() if v == '影子'}
+    return _SHADOW
+
+
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
@@ -88,7 +110,14 @@ def _collect_exit():
 
 def block(msg, act, tid, rc, check='未命名', fatal=False):
     """topic.py 自己的预检拦截也进拒写留痕——都是「工具拦下的错」。check=检查名(或名单),进 check-hits.tsv。
-    fatal=True:这一处不过后面的检查没法跑(关键词格式、找不到题),预检模式下也当场结束。"""
+    fatal=True:这一处不过后面的检查没法跑(关键词格式、找不到题),预检模式下也当场结束。
+    影子退役中的检查(且这次要拦的检查全都在影子期、不是 fatal)→ 记「影子」命中、只提示不拦,照常往下走。"""
+    names = list(check) if isinstance(check, (list, tuple)) else [check]
+    if not fatal and names and all(n in shadowed() for n in names):
+        for c in names:
+            hit(c, '影子', ('预检:' if COLLECT is not None else '') + act, tid, rc)
+        print(f'  ⚠️ 影子退役中的检查命中(原会拦,现只提示;已记账,影子期满据此定删不删):{msg}')
+        return
     if COLLECT is not None:
         for c in (check if isinstance(check, (list, tuple)) else [check]):
             hit(c, '拦', '预检:' + act, tid, rc)

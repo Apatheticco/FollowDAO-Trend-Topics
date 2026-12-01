@@ -13,6 +13,7 @@
   card.py judge <错误id> <类别> <卡名|-> "<理由>"   判一条错误:卡打了照犯/该打没打/管不到(写 card-trial-judged.tsv)
   python 内:import card; card.emit(card.pick(...), trigger='create')  按情形挑卡并打印,同一张卡 60 分钟内只打一次
 注入(回归):CARDS(cards.md 路径) CARD_USAGE(打印记录) CARD_SEEN(去重状态) CARD_JUDGED(判定) CARD_NOW_MS CARD_QUIET=1(只记不打)
+  CARD_PRINT=1(12-01 起默认不打印,要看卡才设)
   ERRORS CHECK_HITS ACTIONS CHECKLOG(结算读的台账)。
 文件或卡不存在时一律静默(沙箱/旧版规则包里没有 cards.md 也不能影响写题)。
 """
@@ -105,11 +106,14 @@ def emit(names, trigger='', force=False, out=None, ref=''):
         if not body:
             continue
         dup = not force and now - int(st.get(n, 0)) < DEDUP_MS
-        _log([now, n, trigger, '去重' if dup else '打印', ref.get(n, '') if isinstance(ref, dict) else ref])
+        # 12-01 学习回路 review 第 3 条(用户「按你的建议都做」,11-19 建议 A):判据卡默认不再自动打印——试跑结算「持平」,
+        #   「今天注意」类提醒 3 天内同类再犯 46%;判断类改由周六题库回放量效果。CARD_PRINT=1 可临时打开,cards.md 照旧可查。
+        loud = os.environ.get('CARD_PRINT') == '1' and not os.environ.get('CARD_QUIET')
+        _log([now, n, trigger, '去重' if dup else ('打印' if loud else '静默'), ref.get(n, '') if isinstance(ref, dict) else ref])
         if dup:
             continue
         st[n] = now; shown.append(n)
-        if not os.environ.get('CARD_QUIET'):
+        if loud:
             print(f'📇 判据卡·{n}(判例: gate.sh {n})\n' + '\n'.join('   ' + l for l in body.split('\n')), file=out)
     if shown:
         try:

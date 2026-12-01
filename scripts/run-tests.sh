@@ -14,6 +14,7 @@ export GATE_USAGE="$(mktemp)"
 # 撞名表/等效表(11-10):回归用空表,生产表里登记的词不许影响旧用例,用例也不许往生产表里写
 export DS_CLASH="$(mktemp)" DS_NAMES="$(mktemp)"; echo '{}' > "$DS_NAMES"
 export BLIND_DISAGREE="$(mktemp)"   # retro1130:retro.gather 读盲审分歧,回归默认给空表,免得读到生产数据
+export SHADOW_RETIRE="$(mktemp)" ASKS="$(mktemp)"   # 12-01:retro.py day 会维护影子退役、期满开问——回归不得写生产 shadow-retire.tsv / asks.tsv
 # 11-10:「建题前须有本轮 B0」这道检查读的是生产 b0-latest.json 的新旧——轮外跑回归、B0 超 2 小时时,凡是走 topic.py create 的旧用例
 #   全被它先拦下(11-10 12:30 实测 12 条假失败)。回归里统一关掉;这道检查自己的用例(q1107)用 env -u 单独打开。
 export TS_NO_B0CHECK=1
@@ -278,7 +279,10 @@ printf 'ts=%s\n' "$((T0+1000))" > "$TR/cl.tsv"                        # 假「�
 printf '%s\tcreate\t11003\t有诱因-多源\t下一轮的题\t-\n' "$((T0+2000))" >> "$TR/a.tsv"   # 下一轮的写操作,不该算进本轮
 # retro1103:SAMPLED 带括号注释(10000003452(EVGO))须剥掉再匹配,否则 grep 报错、自检被少计
 printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001(甲),11002（乙）\n11001|处置OK|自检:长桥 10:01 原句A\n11002|处置OK|自检:长桥 10:02 原句B\n' > "$TR/sampnote.txt"
-for c in "sampnote.txt:0" "ok.txt:0" "noled.txt:1" "missid.txt:1" "note0.txt:1" "unaudited.txt:1" "win.txt:1" "fullwidth.txt:0" "susverb.txt:0" "sampdup.txt:0"; do
+# 12-01 学习回路第 6 条:判「处置有误」的理由开头须带依据标签([闸1]~[闸6]/[撤因码]/[漏送]/[前台不一致]/[豁免误用]),缺则拒
+printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置有误|伪诱因 自检:长桥 10:01 原句A\n11002|处置OK|自检:长桥 10:02 原句B\n' > "$TR/tagmiss.txt"
+printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置有误|[闸2] 伪诱因 自检:长桥 10:01 原句A\n11002|处置OK|自检:长桥 10:02 原句B\n' > "$TR/tagok.txt"
+for c in "sampnote.txt:0" "ok.txt:0" "noled.txt:1" "missid.txt:1" "note0.txt:1" "unaudited.txt:1" "win.txt:1" "fullwidth.txt:0" "susverb.txt:0" "sampdup.txt:0" "tagmiss.txt:1" "tagok.txt:0"; do
   f="${c%%:*}"; want="${c##*:}"
   ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" "$D/review-verify.sh" "$T0" "$TR/$f" >/dev/null 2>&1; got=$?
   [ "$got" = "$want" ] || { echo "❌ review-verify[$f]: 期望 exit $want 得到 $got"; fail=$((fail+1)); }
@@ -1418,6 +1422,14 @@ n=$((n+1)); [ "$(_qa)" = "1 1 1 1" ] || { echo "❌ qualify(v3.7.1): 盲审 18/2
 printf '%s\t\t9001\t错标\tx\n' "$_now" > "$_Q/d.tsv"
 printf '%s\tupdate\t9002\t纠错-自纠\t回归\tA→B\n' "$_now" >> "$_Q/a.tsv"
 n=$((n+1)); [ "$(_qa)" = "1 0 0 1" ] || { echo "❌ qualify(v3.7.1): 下游错标/纠错-自纠 应各判 ✗,得 $(_qa)"; fail=$((fail+1)); }
+# 12-01 学习回路第 5 条:资格线①按判断一致率——抽样口径分歧(非我撤等,口径同 retro.classify_blind)不进分母;有效题 <12 道=没测够
+_QB=$(mktemp -d); mkdir -p "$_QB/b"; touch "$_QB/a0.tsv"
+for k in $(seq 1 15); do printf '%s\tw\t%s\t留\t留\t1\n' "$_now" "$((700+k))" >> "$_QB/b20.tsv"; done
+for k in $(seq 1 5); do printf '%s\tw\t%s\t留\t撤\t0\n' "$_now" "$((800+k))" >> "$_QB/b20.tsv"; printf '1795000000000\tcull\t%s\t缺诱因-未达线\t『题%s』x\t\n' "$((800+k))" "$k" >> "$_QB/a5.tsv"; done
+for k in $(seq 1 8); do printf '%s\tw\t%s\t留\t留\t1\n' "$_now" "$((900+k))" >> "$_QB/b8.tsv"; done
+_qb(){ BLIND_AUDIT="$1" ACTIONS="$2" BLIND_DIR="$_QB/b" DOWNSTREAM_LOG=/dev/null UNLOGGED=/dev/null CHECKLOG=/dev/null CHECKLIST_CUR=/dev/null LARK_LOG=/dev/null python3 -c "import sys;sys.path.insert(0,'$D');import qualify;r=qualify.check(int(sys.argv[1])-3600000,int(sys.argv[1])+1);print([('1' if x[1] else '0') for x in r if x[0]=='盲审一致率'][0])" "$_now" 2>&1; }
+n=$((n+1)); [ "$(_qb "$_QB/b20.tsv" "$_QB/a0.tsv") $(_qb "$_QB/b20.tsv" "$_QB/a5.tsv") $(_qb "$_QB/b8.tsv" "$_QB/a0.tsv")" = "1 0 0" ] || { echo "❌ qualify(学习回路5): 抽样口径不进分母应 ✓、真判断分歧 15/20 应 ✗、有效题 8<12 应 ✗,得 $(_qb "$_QB/b20.tsv" "$_QB/a0.tsv") $(_qb "$_QB/b20.tsv" "$_QB/a5.tsv") $(_qb "$_QB/b8.tsv" "$_QB/a0.tsv")"; fail=$((fail+1)); }
+rm -rf "$_QB"
 # retro1114:推送 run_ts 比清单开跑早 13 秒仍算同轮已推送;10 分钟外无推送仍判 ✗
 _qs=$((_now-7200000)); printf '# mode=刷新 ts=%s src=x\n' "$_qs" > "$_Q/c.tsv"; printf '%s\t%s\tround\t0\t0\toc\tom_x\tok\t-\n' "$_now" "$((_qs-13000))" > "$_Q/l.tsv"
 _q4=$(BLIND_AUDIT="$_Q/b.tsv" DOWNSTREAM_LOG=/dev/null UNLOGGED=/dev/null CHECKLOG="$_Q/c.tsv" CHECKLIST_CUR=/dev/null LARK_LOG="$_Q/l.tsv" ACTIONS=/dev/null python3 -c "import sys;sys.path.insert(0,'$D');import qualify;r=qualify.check(int(sys.argv[1])-10800000,int(sys.argv[1])+1);print([('1' if x[1] else '0') for x in r if x[0]=='跑挂没消息'][0])" "$_now")
@@ -1520,6 +1532,20 @@ _bs=$(_bl sync)
 n=$((n+1)); echo "$_bs" | grep -q '一致 0/3' && [ "$(wc -l < "$_K/bd.tsv" | tr -d ' ')" = "3" ] || { echo "❌ blind-audit(v3.7.1): 把留判撤、撤没列(=留)应 0/3 且写 3 条不一致(1130 样本池加了第 4 题): $_bs"; fail=$((fail+1)); }
 n=$((n+1)); echo "$(_bl sync)" | grep -q '已录过' || { echo "❌ blind-audit(v3.7.1): 同一周重复回复应忽略"; fail=$((fail+1)); }
 rm -rf "$_K"
+
+# 12-01 学习回路第 4 条:盲审拆成每天一组——一天只发一次、前一组没回会提醒;「盲审 <周>-<组>」只录这一组,整周回复录剩下的
+_BK=$(mktemp -d); mkdir -p "$_BK/b"
+printf '%s' '{"week":"2099-W02","items":[{"n":1,"id":"91","domain":"crypto","title":"甲","prod":"留","context":""},{"n":2,"id":"92","domain":"crypto","title":"乙","prod":"撤","context":""},{"n":3,"id":"93","domain":"tradfi","title":"丙","prod":"留","context":""},{"n":4,"id":"94","domain":"tradfi","title":"丁","prod":"撤","context":""}]}' > "$_BK/b/2099-W02.json"
+_bk(){ BLIND_CHUNK=2 BLIND_DIR="$_BK/b" BLIND_AUDIT="$_BK/ba.tsv" BLIND_DISAGREE="$_BK/bd.tsv" ASK_NO_SEND=1 ASK_FAKE_MSGS="$_BK/m.json" python3 "$D/blind-audit.py" "$@" 2>&1; }
+_bk1=$(BLIND_NOW_MS=1796100000000 _bk post --chunk); _bk2=$(BLIND_NOW_MS=1796100600000 _bk post --chunk); _bk3=$(BLIND_NOW_MS=1796186400000 _bk post --chunk)
+n=$((n+1)); { echo "$_bk1" | grep -q '第 1/2 组' && echo "$_bk1" | grep -q '盲审 2099-W02-1' && echo "$_bk2" | grep -q '今天已发过一组' && echo "$_bk3" | grep -q '第 2/2 组' && echo "$_bk3" | grep -q '第 1 组还没回'; } || { echo "❌ blind-audit(学习回路4): 每天一组/一天一次/未回提醒不对: $_bk1 | $_bk2 | $_bk3"; fail=$((fail+1)); }
+echo '[["12-01 10:00","群主","盲审 2099-W02-1 撤 1"]]' > "$_BK/m.json"; _bs1=$(_bk sync)
+echo '[["12-01 10:00","群主","盲审 2099-W02-1 撤 1"],["12-02 10:00","群主","盲审 2099-W02 全留"]]' > "$_BK/m.json"; _bs2=$(_bk sync)
+n=$((n+1)); { echo "$_bs1" | grep -q '盲审 2099-W02-1(群 12-01 10:00):一致 0/2' && echo "$_bs2" | grep -q '2099-W02-1 已录过' && echo "$_bs2" | grep -q '一致 1/2' && [ "$(wc -l < "$_BK/ba.tsv" | tr -d ' ')" = 4 ]; } || { echo "❌ blind-audit(学习回路4): 分组回复只录本组、整周回复录剩下的,得: $_bs1 | $_bs2"; fail=$((fail+1)); }
+printf '%s' '{"week":"2099-W03","items":[{"n":1,"id":"71","domain":"crypto","title":"戊","prod":"留","context":""},{"n":2,"id":"72","domain":"crypto","title":"己","prod":"留","context":""}]}' > "$_BK/b/2099-W03.json"
+printf '%s\n' $'1796000000000\t2099-W03\t71\t留\t留\t1' $'1796000000000\t2099-W03\t72\t留\t留\t1' >> "$_BK/ba.tsv"
+n=$((n+1)); BLIND_NOW_MS=1796300000000 _bk post --chunk --week 2099-W03 | grep -q '全部答完' || { echo "❌ blind-audit(学习回路4): 整周已答过的组不应再发(W48 11-30 整批回复过)"; fail=$((fail+1)); }
+rm -rf "$_BK"
 
 # ── v3.7.2 学习闭环 retro.py:收错 → 分类 → 重犯/已修/修后又犯 → 次日 brief ──────────────
 _R=$(mktemp -d)
@@ -2599,6 +2625,57 @@ printf '%s\n' $'1796000000000\t漏建·当轮拦下\t脚本\t对账' >> "$_RB/f.
 _rwk=$(cd "$D" && RETRO_COLLECT=0 ERRORS="$_RB/e.tsv" FIXES="$_RB/f.tsv" python3 -c 'import retro; n,c,rows=retro.week(3650); print(",".join(sorted(r[0] for r in rows if r[2]>0 and r[3]!="预期")))' 2>&1)
 n=$((n+1)); [ "$_rwk" = "复审挑战·其他" ] || { echo "❌ retro1130[周报⑨]: 修后又犯只应剩 复审挑战·其他,得 $_rwk"; fail=$((fail+1)); }
 rm -rf "$_RB"
+# 12-01 学习回路第 6 条:复审挑战按复审输出里的依据标签分错类(备注里抄了标签优先),取不到才退回备注正则
+_RT6="$(mktemp -d)"; mkdir -p "$_RT6/reports"
+printf '901|处置有误|[闸2] 伪诱因\n902|处置OK|x\n' > "$_RT6/reports/review-1795000000000.md"
+printf '%s\n' $'1795000001000\tnote\t901\t复审员挑战\t成立:伪诱因,已撤\t' $'1795000002000\tnote\t903\t复审员挑战\t成立:[撤因码] 应记缺价格腿\t' $'1795000003000\tnote\t904\t复审员挑战\t成立:时段写成收盘\t' > "$_RT6/a.tsv"
+_rt6=$(cd "$D" && ACTIONS="$_RT6/a.tsv" REJ=/dev/null UNLOGGED=/dev/null DOWNSTREAM_LOG=/dev/null COVERAGE_LOG=/dev/null BLIND_DISAGREE=/dev/null REPORTS_DIR="$_RT6/reports" python3 -c 'import retro; print(";".join(f"{e[3]}={e[2]}" for e in sorted(retro.gather(), key=lambda e: e[3])))' 2>&1)
+n=$((n+1)); [ "$_rt6" = "901=复审挑战·闸2双要素;903=复审挑战·撤因码;904=复审挑战·时效口径" ] || { echo "❌ retro(学习回路6): 复审挑战应按依据标签分错类,得 $_rt6"; fail=$((fail+1)); }
+rm -rf "$_RT6"
+# 12-01 学习回路第 2 条:影子退役——影子期内的检查命中只提示不拦(fatal 照拦);零拦截满 30 天自动进影子期;满 14 天 0 命中开问默认删除
+_SH="$(mktemp -d)"
+printf '1795000000000\t影子\tkw_count\tx\n' > "$_SH/s.tsv"
+_sh1=$(cd "$D" && SHADOW_RETIRE="$_SH/s.tsv" CHECK_HITS="$_SH/h.tsv" REJ="$_SH/r.tsv" python3 -c '
+import topic
+topic.block("关键词超 4 个", "create", "-", "x", check="kw_count")
+print("继续往下走")
+try:
+    topic.block("别的检查", "create", "-", "x", check="other_chk")
+except SystemExit as e:
+    print("拦下", e.code)
+' 2>&1)
+n=$((n+1)); { echo "$_sh1" | grep -q '影子退役中的检查命中' && echo "$_sh1" | grep -q '继续往下走' && echo "$_sh1" | grep -q '拦下 1' && grep -q $'\tkw_count\t影子\t' "$_SH/h.tsv"; } || { echo "❌ topic.block(学习回路2): 影子期检查应只提示并记「影子」命中、其它检查照拦,得: $_sh1"; fail=$((fail+1)); }
+_old=$(( $(date +%s) - 40*86400 ))000; _now2=$(date +%s)000
+printf '%s\tlint:疑问句\t拦\tcreate\t-\tx\n' "$_old" > "$_SH/h2.tsv"; printf '%s\tkw_count\t拦\tcreate\t-\tx\n' "$_now2" >> "$_SH/h2.tsv"
+: > "$_SH/s2.tsv"
+_sh2=$(cd "$D" && CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s2.tsv" ASKS="$_SH/asks.tsv" python3 -c '
+import retro
+retro.check_inventory = lambda: {"kw_count", "lint:疑问句", "zero_chk"}
+print("\n".join(retro.shadow_cycle()))' 2>&1)
+n=$((n+1)); { echo "$_sh2" | grep -q '新进影子期 2 个:lint:疑问句、zero_chk' && grep -q $'\t影子\tzero_chk\t' "$_SH/s2.tsv" && ! grep -q 'kw_count' "$_SH/s2.tsv"; } || { echo "❌ retro.shadow_cycle(学习回路2): 近 30 天零拦截的应自动进影子期、有拦截的不进,得: $_sh2"; fail=$((fail+1)); }
+printf '%s\t影子\tzero_chk\tx\n' "$(( $(date +%s) - 15*86400 ))000" > "$_SH/s3.tsv"
+_sh3=$(cd "$D" && CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s3.tsv" ASKS="$_SH/asks.tsv" ASK_NO_SEND=1 python3 -c '
+import retro
+retro.check_inventory = lambda: {"kw_count", "zero_chk"}
+print("\n".join(retro.shadow_cycle()))' 2>&1)
+n=$((n+1)); { echo "$_sh3" | grep -q 'zero_chk:影子期满 0 命中 → 已开「要你定」Q' && grep -q $'\t待删问\tzero_chk\tQ' "$_SH/s3.tsv" && grep -q '删除检查 zero_chk' "$_SH/asks.tsv"; } || { echo "❌ retro.shadow_cycle(学习回路2): 影子期满 0 命中应开问默认删除并记「待删问」,得: $_sh3"; fail=$((fail+1)); }
+rm -rf "$_SH"
+# 12-01 学习回路第 1、3 条:盲审题库 eval-build.py——盲审答案配题面(带背景)、复审推翻的处置(恢复→留/我建被挑战后撤→撤);记分解析;判据卡默认静默
+_EB="$(mktemp -d)"; mkdir -p "$_EB/blind" "$_EB/base"; touch "$_EB/base/run.py" "$_EB/base/grade.py" "$_EB/base/prompt.md"
+printf '%s' '{"week":"2026-W90","items":[{"n":1,"id":"801","domain":"crypto","title":"甲涨60%","keywords":"AAA","created_at":"2026-11-01 10:00:00","prod":"留","context":""},{"n":2,"id":"802","domain":"crypto","title":"乙上线","keywords":"BBB","created_at":"2026-11-01 11:00:00","prod":"撤","context":"附:同期已有同标的同切面的题,本条与之重复"},{"n":3,"id":"803","domain":"crypto","title":"丙","keywords":"CCC","created_at":"2026-11-01 12:00:00","prod":"留","context":""}]}' > "$_EB/blind/2026-W90.json"
+printf '%s\n' $'1795000000000\t2026-W90\t801\t留\t留\t1' $'1795000000000\t2026-W90\t802\t撤\t撤\t1' > "$_EB/ba.tsv"
+printf '%s\n' $'1794000000000\tcull\t802\t灌水-产品公告\t『乙上线』x\t' $'1794000001000\tcull\t805\t归因-借源造因\t『恢复的题』x\t' $'1794000002000\trestore\t805\t复审员挑战\t成立,恢复\t' $'1794000003000\tcreate\t10000000806\t有诱因-多源\tx\t-→我建的题' $'1794000004000\tnote\t10000000806\t复审员挑战\t成立:[闸1] 借源\t' $'1794000005000\tcull\t10000000806\t归因-借源造因\t『我建的题』x\t' > "$_EB/a.tsv"
+_ebo=$(cd "$D" && EVAL_DIR="$_EB/ev" EVAL_BASE="$_EB/base" BLIND_DIR="$_EB/blind" BLIND_AUDIT="$_EB/ba.tsv" ACTIONS="$_EB/a.tsv" SNAPSHOTS=/dev/null python3 eval-build.py 2>&1)
+_ebc=$(python3 -c "
+import json,sys; c={x['prompt_id']:x for x in json.load(open('$_EB/ev/cases_all.json'))}; s=json.load(open('$_EB/ev/split.json'))
+print(sorted(c)==['10000000806','801','802','805'], c['802']['title'].endswith('本条与之重复）'), c['802']['group']=='撤·灌水', c['805']['label']=='留' and c['805']['gold'] is False, c['10000000806']['label']=='撤', s['train_ids']==[] and len(s['test_ids'])==4)" 2>&1)
+n=$((n+1)); { echo "$_ebo" | grep -q '盲审题库:4 题(复审撤 1,复审留 1,盲审撤 1,盲审留 1)' && echo "$_ebo" | grep -q 'approve-harness' && [ "$_ebc" = "True True True True True True" ] && [ -L "$_EB/ev/run.py" ]; } || { echo "❌ eval-build(学习回路1/3): 出题/标签/软链/批准提示不对: $_ebo | $_ebc"; fail=$((fail+1)); }
+printf '%s\n' '切分=test（4 题）' 'baseline  n=4   /4 撤召回 50.0%  留一致 100.0%  均衡 75.0% [50.0%,100.0%]  撤因同类 0%' > "$_EB/g.txt"
+_ebr=$(cd "$D" && EVAL_SCORES="$_EB/sc.tsv" python3 eval-build.py record 盲审 baseline "$_EB/g.txt" 2>&1)
+n=$((n+1)); { echo "$_ebr" | grep -q '均衡 75.0%' && grep -q $'\t盲审\tbaseline\t4\t4\t50.0\t100.0\t75.0$' "$_EB/sc.tsv"; } || { echo "❌ eval-build record(学习回路1): 分数行解析不对: $_ebr"; fail=$((fail+1)); }
+_cq=$(cd "$D" && CARD_USAGE="$_EB/cu.tsv" CARD_SEEN="$_EB/cs.json" CARDS="$G/references/cards.md" env -u CARD_QUIET -u CARD_PRINT python3 -c 'import card; card.emit(["时效"], trigger="t")' 2>&1)
+n=$((n+1)); { [ -z "$_cq" ] && grep -q $'\t时效\tt\t静默\t' "$_EB/cu.tsv"; } || { echo "❌ card(学习回路3): 默认应不打印、记「静默」,得: $_cq"; fail=$((fail+1)); }
+rm -rf "$_EB"
 # 11-30 review 第 4 项 digest.py:新闻一条一行(开头 80 字+正文另提代码、去重、按时窗)、价格缺项标出、影子对照四分类
 _DG="$(mktemp -d)"; _NOW=1796100000000
 python3 - "$_DG" "$_NOW" <<'DGEOF'
@@ -2690,7 +2767,7 @@ fi
 
 # ── cards1110(11-10 用户「先拿5道闸试一周」):判据卡 card.py + references/cards.md ──────────────
 if [ -f "$D/card.py" ]; then
-_CD=$(mktemp -d); _cd(){ CARD_USAGE="$_CD/u.tsv" CARD_SEEN="$_CD/s.json" CARDS="${_CARDS:-$G/references/cards.md}" env -u CARD_QUIET python3 "$D/card.py" "$@" 2>&1; }
+_CD=$(mktemp -d); _cd(){ CARD_USAGE="$_CD/u.tsv" CARD_SEEN="$_CD/s.json" CARDS="${_CARDS:-$G/references/cards.md}" env -u CARD_QUIET CARD_PRINT=1 python3 "$D/card.py" "$@" 2>&1; }
 # ① 体积与卡名:只试 5 张,每张 ≤2KB、全文件 ≤8KB,每张有自检句
 _cl=$(_cd list); _cs=$(wc -c < "$G/references/cards.md" 2>/dev/null | tr -d ' ')
 n=$((n+1)); [ "$(echo "$_cl" | awk '{print $1}' | tr '\n' ' ')" = "时效 时段 双要素 归因 过期题 " ] || { echo "❌ cards1110①: 试跑卡应正好 时效/时段/双要素/归因/过期题 五张: $_cl"; fail=$((fail+1)); }
@@ -2720,22 +2797,22 @@ n=$((n+1)); { _cd show 时段 | grep -q '📇 判据卡·时段' && CARD_NOW_MS=
 _o4=$(_CARDS="$_CD/nosuch.md" _cd route 0 30; echo "rc=$?")
 n=$((n+1)); [ "$_o4" = "rc=0" ] || { echo "❌ cards1110④: 没有 cards.md 应静默: $_o4"; fail=$((fail+1)); }
 # ⑤ route.sh 路由后接着出卡(0>8h→过期题;0≤8h→时段)
-_o5=$(CARD_USAGE="$_CD/u5.tsv" CARD_SEEN="$_CD/s5.json" CARDS="$G/references/cards.md" env -u CARD_QUIET "$D/route.sh" 0 30; echo "rc=$?")
-_o6=$(CARD_USAGE="$_CD/u5.tsv" CARD_SEEN="$_CD/s5.json" CARDS="$G/references/cards.md" env -u CARD_QUIET "$D/route.sh" 0 3 12)
+_o5=$(CARD_USAGE="$_CD/u5.tsv" CARD_SEEN="$_CD/s5.json" CARDS="$G/references/cards.md" env -u CARD_QUIET CARD_PRINT=1 "$D/route.sh" 0 30; echo "rc=$?")
+_o6=$(CARD_USAGE="$_CD/u5.tsv" CARD_SEEN="$_CD/s5.json" CARDS="$G/references/cards.md" env -u CARD_QUIET CARD_PRINT=1 "$D/route.sh" 0 3 12)
 n=$((n+1)); { echo "$_o5" | grep -q '破闸例外' && echo "$_o5" | grep -q '📇 判据卡·过期题' && echo "$_o5" | grep -q 'rc=0' && echo "$_o6" | grep -q '升温update' && echo "$_o6" | grep -q '📇 判据卡·时段'; } || { echo "❌ cards1110⑤: route.sh 应先给路由再出对应判据卡: $_o5 / $_o6"; fail=$((fail+1)); }
 # ⑥ 批量预检:各条命中的卡汇总后在逐条结果前只打一次
 cat > "$_CD/plan.txt" <<'PLANEOF'
 create --domain tradfi --title 'Neutron首飞推迟至2027年，RKLB收跌7.8%' --keywords 'RKLB,火箭实验室' --rc 有诱因-多源 --note '回归:卡片汇总' --pct 'RKLB=59.18/64.22'
 create --domain crypto --title 'Upbit上线XYZ现货，XYZ涨60%' --keywords 'XYZ' --rc 有诱因-多源 --note '回归:卡片汇总'
 PLANEOF
-_ck6=$(CARD_USAGE="$_CD/u6.tsv" CARD_SEEN="$_CD/s6.json" CARDS="$G/references/cards.md" CONSOLE_FAKE="$_CD/c.json" ACTIONS="$_CD/a.tsv" SNAPSHOTS="$_CD/ts.tsv" REJ="$_CD/r.tsv" REJ_OK="$_CD/ok.tsv" UNLOGGED="$_CD/un.tsv" B0JSON="$_CD/b0.json" CHECK_HITS="$_CD/k.tsv" DS_CLASH="$_CD/e.tsv" TOPIC_NO_DOWNSTREAM=1 env -u CARD_QUIET python3 "$D/topic.py" check "$_CD/plan.txt" 2>&1)
+_ck6=$(CARD_USAGE="$_CD/u6.tsv" CARD_SEEN="$_CD/s6.json" CARDS="$G/references/cards.md" CONSOLE_FAKE="$_CD/c.json" ACTIONS="$_CD/a.tsv" SNAPSHOTS="$_CD/ts.tsv" REJ="$_CD/r.tsv" REJ_OK="$_CD/ok.tsv" UNLOGGED="$_CD/un.tsv" B0JSON="$_CD/b0.json" CHECK_HITS="$_CD/k.tsv" DS_CLASH="$_CD/e.tsv" TOPIC_NO_DOWNSTREAM=1 env -u CARD_QUIET CARD_PRINT=1 python3 "$D/topic.py" check "$_CD/plan.txt" 2>&1)
 _c1=$(echo "$_ck6" | grep -n '📇 判据卡·' | head -1 | cut -d: -f1); _r1=$(echo "$_ck6" | grep -n -E '^(✔|🚨) #1 ' | cut -d: -f1)
 n=$((n+1)); { [ "$(echo "$_ck6" | grep -c '📇 判据卡·')" = 4 ] && [ "$(echo "$_ck6" | grep -c '📇 判据卡·双要素')" = 1 ] && [ -n "$_c1" ] && [ -n "$_r1" ] && [ "$_c1" -lt "$_r1" ]; } \
   || { echo "❌ cards1110⑥: 预检应在逐条结果前把 4 张卡各打一次: $(echo "$_ck6" | grep -E '📇|^(✔|🚨) #|CHECK')"; fail=$((fail+1)); }
 n=$((n+1)); { [ ! -s "$_CD/a.tsv" ] && [ ! -s "$_CD/r.tsv" ] && [ ! -s "$_CD/c.json" ]; } || { echo "❌ cards1110⑥b: 带卡片的预检仍不得写看板/台账/拒写留痕"; fail=$((fail+1)); }
 # ⑦ 逐条判(11-10 用户「按逐条判的口径来」):打卡记触发题;建题成功后记「题号|标题」关联;结算能按题号找回建题前出现过的卡
 _CW="$_CD/w"; mkdir -p "$_CW"
-_cw(){ CARD_USAGE="$_CD/u7.tsv" CARD_SEEN="$_CD/s7.json" CARDS="$G/references/cards.md" CONSOLE_FAKE="$_CW/c.json" ACTIONS="$_CW/ta.tsv" SNAPSHOTS="$_CW/ts.tsv" REJ="$_CW/tr.tsv" REJ_OK="$_CW/tok.tsv" UNLOGGED="$_CW/tu.tsv" B0JSON="$_CW/tb0.json" WEIGHTS_TIER="$_CW/wt.tsv" TOPIC_NO_DOWNSTREAM=1 TOPIC_NO_REVIEW=1 env -u CARD_QUIET python3 "$D/topic.py" "$@" 2>&1; }
+_cw(){ CARD_USAGE="$_CD/u7.tsv" CARD_SEEN="$_CD/s7.json" CARDS="$G/references/cards.md" CONSOLE_FAKE="$_CW/c.json" ACTIONS="$_CW/ta.tsv" SNAPSHOTS="$_CW/ts.tsv" REJ="$_CW/tr.tsv" REJ_OK="$_CW/tok.tsv" UNLOGGED="$_CW/tu.tsv" B0JSON="$_CW/tb0.json" WEIGHTS_TIER="$_CW/wt.tsv" TOPIC_NO_DOWNSTREAM=1 TOPIC_NO_REVIEW=1 env -u CARD_QUIET CARD_PRINT=1 python3 "$D/topic.py" "$@" 2>&1; }
 _c7=$(_cw create --domain tradfi --title '美国10月CPI将于周二21:30公布，前值3.7%' --keywords '美国CPI,通胀' --rc 预告题 --note '回归:卡片逐条判')
 _t7=$(echo "$_c7" | grep -o '✔ 建 [0-9]*' | grep -o '[0-9]*$')
 n=$((n+1)); { [ -n "$_t7" ] && grep -q $'\t双要素\tcreate\t打印\t美国10月CPI将于周二21:30公布，前值3.7%$' "$_CD/u7.tsv" && grep -q $'\t-\tcreate\t关联\t'"$_t7"'|美国10月CPI' "$_CD/u7.tsv"; } || { echo "❌ cards1110⑦: 建题前打卡应记标题、建成后应记「题号|标题」关联: $(cut -f2-5 "$_CD/u7.tsv" 2>/dev/null) / $(echo "$_c7" | tail -2)"; fail=$((fail+1)); }

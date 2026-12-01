@@ -6,7 +6,8 @@
 ## 执行顺序（v3.0.4 机械化——09-04 实证：第 0 层跑了，第 4/5 步整体漏跑，因为只有第 0 层是一条命令）
 
 ```bash
-~/.trend-scout/blind-audit.py sample && ~/.trend-scout/blind-audit.py post   # ⓪ 每周盲审 20 题发群（v3.7.1，资格线第①条的数据来源）
+~/.trend-scout/blind-audit.py sample          # ⓪ 每周盲审抽 20 题（v3.7.1，资格线第①条的数据来源）；12-01 起不整批发群，改由每天 §0 `post --chunk` 发一组（≤4 题）
+~/.trend-scout/eval.sh weekly                 # ⓪b 判断层回放（12-01）：跑盲审题库记分（eval-scores.tsv 看曲线），再重建题库收进新答的盲审与复审推翻的题；题库变了把批准命令发给用户（回放工具的保护闸只认用户本人批准）
 ~/.trend-scout/lark-push.py weekly --prepare      # ① 第 0 层机器算数落盘 reports/weekly-<起>_<止>.md
 #   ② 人做第 4 步「规则卫生」＋第 5 步「四问梳理＋行数体检」，追加到①的文件（段名逐字：## 规则卫生 / ## ① 过期 / ## ② 矛盾 / ## ③ 被实践推翻 / ## ④ 冗余 / ## 行数体检；末尾「排序建议」或「规则集本周无梳理项」）
 #   ②b 存量全审：全量在线题逐条过闸（gate.sh 存量全审），处置照常 topic.py 落账

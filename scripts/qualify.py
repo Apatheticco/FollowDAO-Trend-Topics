@@ -7,6 +7,7 @@
 四条(按自然周算,连续 2 周全过才算达标):
   ① 盲审一致率 ≥ 阈值:你盲审(只看题面)判留/撤,与生产终态比对。来源 blind-audit.tsv(blind-audit.py 写)。
      阈值暂定 85%(QUALIFY_BLIND_MIN 可调),264 题复测出基线后再定;当周没盲审=✗(没测≠达标)。
+     12-01 起按「判断一致率」判:抽样口径造成的分歧不进分母(口径同 retro.classify_blind),有效题 <12 道=没测够(QUALIFY_BLIND_MIN_N)。
   ② 下游错标 0:downstream.log.tsv 里「错标/域不符」(已登记「误报更正」的题,更正之前的行不算,11-10)。
   ③ 机械类错误 0:上了看板才发现的机械错——「纠错-自纠」改题 + 看板已写却没落账(actions-unlogged.tsv)。
      被工具当场拦下的不算(那是闸在起作用)。
@@ -20,6 +21,7 @@ import os, sys, time, datetime, re
 D = os.path.expanduser('~/.trend-scout')
 sys.path.insert(0, D)
 BLIND_MIN = float(os.environ.get('QUALIFY_BLIND_MIN') or 0.85)
+BLIND_MIN_N = int(os.environ.get('QUALIFY_BLIND_MIN_N') or 12)   # 12-01:有效题下限(每周 20 道拆到每天,答够 12 道才算这周测过)
 
 
 def _p(env, name):
@@ -56,7 +58,19 @@ def check(lo, hi):
     if b:
         agree = sum(1 for x in b if x[5] == '1')
         r = agree / len(b)
-        res.append(('盲审一致率', r >= BLIND_MIN, f'{agree}/{len(b)}={r:.0%}(线 {BLIND_MIN:.0%})'))
+        # 12-01 学习回路 review 第 5 条(用户「按你的建议都做」):资格线用「判断一致率」——抽样口径造成的分歧
+        #   (非我撤/撤后题面被系统改写/撤因要背景但没附,口径同 retro.classify_blind)不是生产判错,不进分母;原始一致率照列。
+        #   W48 原始 15/20=75%,5 道分歧 4 道是抽样口径。另设有效题下限(拆成每天几道后,答得太少不算测过)。
+        try:
+            import retro
+            art = sum(1 for x in b if x[5] != '1' and retro.classify_blind(x[1], x[2], x[3])[0] == '盲审·抽样口径')
+        except Exception:
+            art = 0
+        n_eff = len(b) - art
+        rj = agree / n_eff if n_eff else 0.0
+        ok = n_eff >= BLIND_MIN_N and rj >= BLIND_MIN
+        res.append(('盲审一致率', ok, f'判断一致 {agree}/{n_eff}={rj:.0%}(线 {BLIND_MIN:.0%},有效题≥{BLIND_MIN_N});原始 {agree}/{len(b)}={r:.0%}'
+                    + (f',抽样口径 {art} 道不计' if art else '')))
     else:
         res.append(('盲审一致率', False, '本周未盲审(没测≠达标)'))
     # ② 下游错标
