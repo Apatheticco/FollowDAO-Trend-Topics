@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'))
+           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -288,7 +288,10 @@ def split_hint(domain, pcts):
     return None
 
 
-def lint_and_pct(title, domain, pcts, act, tid, rc):
+PAIR_QUOTE = re.compile(r'同句[:：]\s*\S{6,}')
+
+
+def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     import lint, pct
     res = lint.lint_title(title, domain)
     for lv, gate, msg, ver in res:
@@ -298,6 +301,12 @@ def lint_and_pct(title, domain, pcts, act, tid, rc):
     if fails:
         _ln = f'(现 {len(title)} 字,上限 30,至少删 {len(title) - 30} 字)' if '标题长度' in fails and len(title) > 30 else ''
         block(f'标题闸FAIL({"/".join(fails)}):{title}{_ln}', act, tid, rc, check=['lint:' + g for g in fails])
+    # 12-01(用户「改吧」):「并列暗示因果」由提示升为拦截。11-14 起只 WARN,11-24 ADI 照样只写并列被复审挑战成立
+    #   (复审挑战·归因 修过 2 次仍重犯);12-01 系统题 RBRK 指引+「ANT跌3.3%」同型。放行条件:备注贴出源里写明第二标的
+    #   也因此而动的那句原文,格式「同句:<原文>」;贴不出就拆成两题或删掉并列的那半句。
+    if any(g == '并列暗示因果' for _, g, _, _ in res) and not PAIR_QUOTE.search(note or ''):
+        block(f'并列暗示因果:{title}——诱因后并列的第二个标的,备注须写「同句:<源里说它也因此而动的原文>」,否则拆开或删掉并列半句',
+              act, tid, rc, check='pair_causal')
     import lint as _l
     _cm = _l.cross_midnight_word(title, _hour())
     if _cm:
@@ -615,7 +624,7 @@ def cmd_create(a, c):
     _pk = pure_kw_ticker_only(a.domain, a.rc, kw, note_of(a))
     if _pk:
         block(_pk, 'create', '-', a.rc, check='pure_kw_ticker_only')
-    lint_and_pct(a.title, a.domain, a.pct, 'create', '-', a.rc)
+    lint_and_pct(a.title, a.domain, a.pct, 'create', '-', a.rc, note_of(a))
     if a.domain == 'tradfi':
         _um = uncovered_move(a.title, a.pct, note_of(a))
         if _um:
@@ -811,7 +820,7 @@ def cmd_update(a, c, status=None, act='update'):
                 and not a.force_system_edit:
             block(f'{a.id} 是系统建 tradfi 题且还在窗口内:改标题会被系统刷回(10-01/10-09 实测)。'
                   f'内容错→topic.py cull;措辞差→不动;确要改加 --force-system-edit', act, a.id, a.rc, check='system_edit')
-        lint_and_pct(new_title, t.get('domain', 'crypto'), getattr(a, 'pct', None), act, a.id, a.rc)
+        lint_and_pct(new_title, t.get('domain', 'crypto'), getattr(a, 'pct', None), act, a.id, a.rc, note_of(a))
         if t.get('domain') == 'tradfi':
             _um = uncovered_move(new_title, getattr(a, 'pct', None), note_of(a), old_title=t.get('title'))
             if _um:
@@ -844,7 +853,7 @@ def cmd_update(a, c, status=None, act='update'):
             if any(g == '双要素-缺价格' for _, g, _, _ in lint.lint_title(new_title, t.get('domain', 'crypto'))):
                 block(f'承接更新的新标题没有价格腿:{new_title}——补实测价格(--pct),合法豁免在 --note 写「豁免价格腿:<理由>」', act, a.id, a.rc, check='succession_price_leg')
     elif getattr(a, 'pct', None):
-        lint_and_pct(t.get('title'), t.get('domain', 'crypto'), a.pct, act, a.id, a.rc)
+        lint_and_pct(t.get('title'), t.get('domain', 'crypto'), a.pct, act, a.id, a.rc, note_of(a))
     b0 = tmp_b0(t)
     try:
         largs = la_args(act, a.id, a.rc, a, delta)

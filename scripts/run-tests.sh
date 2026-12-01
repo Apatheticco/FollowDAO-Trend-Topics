@@ -2298,12 +2298,12 @@ s=importlib.util.spec_from_file_location('retro',os.path.expanduser('~/.trend-sc
 E=lambda c,dd,i:{'ts':ms(dd),'eid':f'{c}{i}','cls':c,'tid':'-','text':'','src':'','day':''}
 errs={f'a{i}':E('工具拦截·标题闸FAIL(标题长度)',1,i) for i in range(5)}
 errs.update({f'b{i}':E('工具拦截·涨跌幅不符',1,i) for i in range(5)})
-errs.update({'c0':E('复审挑战·其他',0.5,0)})
-fixes={'工具拦截·涨跌幅不符':[{'ts':ms(3),'layer':'脚本','desc':''}],'复审挑战·其他':[{'ts':ms(5-i),'layer':'脚本','desc':''} for i in range(3)]}
+errs.update({'c0':E('复审挑战·归因',0.5,0)})
+fixes={'工具拦截·涨跌幅不符':[{'ts':ms(3),'layer':'脚本','desc':''}],'复审挑战·归因':[{'ts':ms(5-i),'layer':'脚本','desc':''} for i in range(3)]}
 out='\n'.join(r.prune(errs=errs,fixes=fixes,now=now))
 ok=[('① 零拦截检查' in out and 'lint:疑问句' in out.split('① 零拦截检查')[1].split('\n')[0] and 'price_only' not in out.split('① 零拦截检查')[1].split('\n')[0]),
     '② tradfi_floor:拦 1 次、靠豁免过 3 次' in out, '③ 工具拦截·标题闸FAIL(标题长度):近 30 天拦 5 次' in out,
-    '工具拦截·涨跌幅不符' not in out, '④ 复审挑战·其他:修了 3 次' in out]
+    '工具拦截·涨跌幅不符' not in out, '④ 复审挑战·归因:修了 3 次' in out]
 open(d+'/kh.tsv','w').write(f"{ms(2)}\tprice_only\t拦\tcreate\t-\tx\n")
 out2='\n'.join(r.prune(errs={},fixes={},now=now))
 ok+=['① 检查计数第 2 天' in out2 and '零拦截检查' not in out2, '本晚无达标候选' in out2]
@@ -2369,7 +2369,7 @@ now=time.time()*1000;ms=lambda d:int(now-d*86400000)
 E=lambda c,dd,i:{'ts':ms(dd),'eid':f'{c}{i}','cls':c,'tid':'-','text':'','src':'','day':''}
 errs={f'a{i}':E('漏建·当轮拦下',0.5,i) for i in range(4)}; errs.update({f'b{i}':E('下游错标',0.5,i) for i in range(2)})
 fx=lambda c:[{'ts':ms(5-i),'layer':'脚本','desc':''} for i in range(3)]
-out='\n'.join(r.prune(errs=errs,fixes={'漏建·当轮拦下':fx(1),'下游错标':fx(2)},now=now))
+out='\n'.join(r.prune(errs=errs,fixes={'漏建·当轮拦下':fx(1),'下游错标':fx(2)},now=now/1000))   # prune 的 now 是秒(12-01)
 assert '④ 漏建·当轮拦下' not in out and '④ 下游错标' in out, out
 EOF
 
@@ -2613,17 +2613,17 @@ printf '%s' '{"week":"2026-W99","items":[{"n":1,"id":"901","title":"题A涨6%","
 _rbo=$(cd "$D" && ACTIONS="$_RB/a.tsv" BLIND_DISAGREE="$_RB/bd.tsv" BLIND_DIR="$_RB/b" python3 -c 'import retro; print(";".join(f"{e[3]}={e[2]}" for e in sorted(retro.blind_errors(), key=lambda e: e[3])))' 2>&1)
 n=$((n+1)); [ "$_rbo" = "901=盲审·多撤·缺诱因-未达线;902=盲审·抽样口径;903=盲审·抽样口径;904=盲审·少撤;905=盲审·抽样口径;906=盲审·多撤·事实错误-数字" ] || { echo "❌ retro1130[盲审接入]: 分类不对,得 $_rbo"; fail=$((fail+1)); }
 # retro1130:工具拦截类登记「预期」(或旧写法「不加层…」)后记 🟢 不计重犯、不进今天注意;非工具拦截类不认预期
-printf '%s\n' $'1796000000000\t工具拦截·标题闸FAIL(标题长度)\t预期\t写前当轮拦下并给出删几字' $'1796000000000\t工具拦截·涨跌幅不符\t用例\t不加层:行情漂移' $'1796000000000\t复审挑战·其他\t用例\t不加层:误写' > "$_RB/f.tsv"
-printf '%s\n' $'1797000000000\te1\t工具拦截·标题闸FAIL(标题长度)\t1\tx\t工具拦截\t2026-12-25' $'1797000000001\te2\t工具拦截·涨跌幅不符\t2\tx\t工具拦截\t2026-12-25' $'1797000000002\te3\t复审挑战·其他\t3\tx\t复审员\t2026-12-25' > "$_RB/e.tsv"
+printf '%s\n' $'1796000000000\t工具拦截·标题闸FAIL(标题长度)\t预期\t写前当轮拦下并给出删几字' $'1796000000000\t工具拦截·涨跌幅不符\t用例\t不加层:行情漂移' $'1796000000000\t复审挑战·归因\t用例\t不加层:误写' > "$_RB/f.tsv"
+printf '%s\n' $'1797000000000\te1\t工具拦截·标题闸FAIL(标题长度)\t1\tx\t工具拦截\t2026-12-25' $'1797000000001\te2\t工具拦截·涨跌幅不符\t2\tx\t工具拦截\t2026-12-25' $'1797000000002\te3\t复审挑战·归因\t3\tx\t复审员\t2026-12-25' > "$_RB/e.tsv"
 _rdo=$(cd "$D" && ACTIONS=/dev/null REJ=/dev/null UNLOGGED=/dev/null DOWNSTREAM_LOG=/dev/null COVERAGE_LOG=/dev/null BLIND_DISAGREE=/dev/null ERRORS="$_RB/e.tsv" FIXES="$_RB/f.tsv" RETRO_DIR="$_RB/rd" python3 retro.py day 2026-12-25 2>&1)
 _rdn=$(echo "$_rdo" | awk '/^## 今天注意/{f=1;next} /^## /{f=0} f')
-n=$((n+1)); { echo "$_rdo" | grep -q '工具拦截·标题闸FAIL(标题长度) ×1  🟢 预期拦截' && echo "$_rdo" | grep -q '工具拦截·涨跌幅不符 ×1  🟢 预期拦截' && echo "$_rdo" | grep -q '复审挑战·其他 ×1  🔴' && echo "$_rdn" | grep -q '复审挑战·其他' && ! echo "$_rdn" | grep -q '工具拦截'; } || { echo "❌ retro1130[预期拦截]: 工具拦截类判预期应记 🟢 且不进今天注意,复审挑战不认预期,得: $(echo "$_rdo" | grep -E '^## ' | head -5)"; fail=$((fail+1)); }
-(cd "$D" && FIXES="$_RB/f2.tsv" python3 retro.py fix 复审挑战·其他 预期 "x" >/dev/null 2>&1); _rfx=$?
+n=$((n+1)); { echo "$_rdo" | grep -q '工具拦截·标题闸FAIL(标题长度) ×1  🟢 预期拦截' && echo "$_rdo" | grep -q '工具拦截·涨跌幅不符 ×1  🟢 预期拦截' && echo "$_rdo" | grep -q '复审挑战·归因 ×1  🔴' && echo "$_rdn" | grep -q '复审挑战·归因' && ! echo "$_rdn" | grep -q '工具拦截'; } || { echo "❌ retro1130[预期拦截]: 工具拦截类判预期应记 🟢 且不进今天注意,复审挑战不认预期,得: $(echo "$_rdo" | grep -E '^## ' | head -5)"; fail=$((fail+1)); }
+(cd "$D" && FIXES="$_RB/f2.tsv" python3 retro.py fix 复审挑战·归因 预期 "x" >/dev/null 2>&1); _rfx=$?
 n=$((n+1)); { [ "$_rfx" -ne 0 ] && [ ! -s "$_RB/f2.tsv" ]; } || { echo "❌ retro1130[预期拦截]: 非工具拦截类登记「预期」应被拒,退出码 $_rfx"; fail=$((fail+1)); }
 # retro1130:周报 ⑨ 用的 week() 也不把当轮拦下类算修后又犯(原来报「漏建·当轮拦下×371」)
 printf '%s\n' $'1796000000000\t漏建·当轮拦下\t脚本\t对账' >> "$_RB/f.tsv"; printf '%s\n' $'1797000000003\te4\t漏建·当轮拦下\tX\tx\t漏建对账\t2026-12-25' >> "$_RB/e.tsv"
 _rwk=$(cd "$D" && RETRO_COLLECT=0 ERRORS="$_RB/e.tsv" FIXES="$_RB/f.tsv" python3 -c 'import retro; n,c,rows=retro.week(3650); print(",".join(sorted(r[0] for r in rows if r[2]>0 and r[3]!="预期")))' 2>&1)
-n=$((n+1)); [ "$_rwk" = "复审挑战·其他" ] || { echo "❌ retro1130[周报⑨]: 修后又犯只应剩 复审挑战·其他,得 $_rwk"; fail=$((fail+1)); }
+n=$((n+1)); [ "$_rwk" = "复审挑战·归因" ] || { echo "❌ retro1130[周报⑨]: 修后又犯只应剩 复审挑战·归因,得 $_rwk"; fail=$((fail+1)); }
 rm -rf "$_RB"
 # 12-01 学习回路第 6 条:复审挑战按复审输出里的依据标签分错类(备注里抄了标签优先),取不到才退回备注正则
 _RT6="$(mktemp -d)"; mkdir -p "$_RT6/reports"
@@ -2701,6 +2701,16 @@ _dga=$(cd "$D" && DIGEST_DUMP="$_DG/dump.json" DIGEST_NO_QUERY=1 DIGEST_BN_JSON=
 n=$((n+1)); { [ "$_dgrc" -eq 2 ] && echo "$_dga" | grep -q 'Bitcoin ETF outflows.*｜正文另提 ETH SOL MSTR$' && [ "$(echo "$_dga" | grep -c 'Bitcoin ETF outflows')" = 1 ] && ! echo "$_dga" | grep -q 'OLDCOIN' && echo "$_dga" | grep -q '｜正文另提 AAA BBB CCC DDD EEE FFF$' && echo "$_dga" | grep -q '^HYPE  取数失败' && echo "$_dga" | grep -q 'DIGEST: 新闻=2条 价格=18/19 缺=HYPE'; } || { echo "❌ digest[摘要]: 去重/时窗/正文另提代码/价格缺项/退出码不对(rc=$_dgrc): $(echo "$_dga" | grep -E '正文另提|取数失败|DIGEST' | head -4)"; fail=$((fail+1)); }
 _dgc=$(cd "$D" && ACTIONS="$_DG/a.tsv" B0JSON="$_DG/b0.json" COVERAGE_LOG="$_DG/cov.tsv" EVENTS=/dev/null DIGEST_DIR="$_DG/out" DIGEST_TRIAL="$_DG/t.tsv" DIGEST_NOW_MS=$_NOW python3 digest.py check $((_NOW - 1800000)) 2>&1); _dgcrc=$?
 n=$((n+1)); { [ "$_dgcrc" -eq 1 ] && echo "$_dgc" | grep -q 'DIGEST-CHECK: 新建/恢复=4 摘要可见=1 别的通道=1 新闻外=1 漏=1 价格=缺' && echo "$_dgc" | grep -q '103 只在正文·漏建对账' && echo "$_dgc" | grep -q '104 漏' && [ -s "$_DG/t.tsv" ]; } || { echo "❌ digest[影子对照]: 四分类/退出码/试跑记录不对(rc=$_dgcrc): $(echo "$_dgc" | tail -3)"; fail=$((fail+1)); }
+# 12-01 摘要试跑第 2 轮漏 KOSPI 收盘快讯:存档 media 路是热门榜;latest_media 按时间补最新快讯,与存档去重、表头打实际覆盖时段
+python3 - "$_DG" "$_NOW" <<'DGEOF'
+import json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+json.dump([{'ts': now - 540000, 'src': 'media:latest', 'name': 'theblockbeats.info', 'text': '韩国KOSPI指数收涨1.2%,盘中一度涨近3.3% SK海力士收涨'},
+           {'ts': now - 3600000, 'src': 'media:latest', 'name': 'coindesk.com', 'text': 'Bitcoin ETF outflows hit record as BTC slides below 60k amid weak demand from US funds today. dup'}],
+          open(f'{d}/lm.json', 'w'), ensure_ascii=False)
+DGEOF
+_dgm=$(cd "$D" && DIGEST_DUMP="$_DG/dump.json" DIGEST_MEDIA_JSON="$_DG/lm.json" DIGEST_NO_QUERY=1 DIGEST_BN_JSON="$_DG/bn.json" COVERAGE_QUOTES="$_DG/q.json" B0JSON="$_DG/b0.json" DIGEST_DIR="$_DG/out2" DIGEST_NOW_MS=$_NOW python3 digest.py news --hours 4 2>&1)
+n=$((n+1)); { echo "$_dgm" | grep -q '\[媒·theblockbeats.info\] 韩国KOSPI指数收涨1.2%' && [ "$(echo "$_dgm" | grep -c 'Bitcoin ETF outflows')" = 1 ] && echo "$_dgm" | grep -q '最新快讯 2;最新快讯覆盖 .*→.*(接口一次上限 50 条'; } || { echo "❌ digest[最新快讯]: 按时间补的快讯没进摘要/没去重/没打覆盖时段: $(echo "$_dgm" | head -3)"; fail=$((fail+1)); }
 rm -rf "$_DG"
 echo '[]' > "$_A/tb0.json"
 _tpa(){ CONSOLE_FAKE="$_A/c.json" ACTIONS="$_A/ta.tsv" SNAPSHOTS="$_A/ts.tsv" REJ="$_A/tr.tsv" REJ_OK="$_A/tok.tsv" UNLOGGED="$_A/tu.tsv" B0JSON="$_A/tb0.json" CHECK_HITS="$_A/kh.tsv" DS_CLASH="$_A/clash.tsv" TS_NO_B0CHECK=1 TOPIC_NO_DOWNSTREAM=1 python3 "$D/topic.py" "$@" 2>&1; }
@@ -2852,6 +2862,66 @@ n=$((n+1)); { echo "$_fo" | grep -q '^✔ #1 ' && echo "$_fo" | grep -q '串行�
 rm -rf "$_FL"
 # 守卫:整套回归跑完,生产 card-usage.tsv 不得多出行(试跑结算靠它)
 n=$((n+1)); _CU1=$({ wc -l < "$_CU_PROD"; } 2>/dev/null | tr -d ' '); [ "${_CU1:-0}" = "$_CU0" ] || { echo "❌ cards1110[守卫]: 回归往生产 card-usage.tsv 写了记录——CARD_USAGE 必须指向临时文件"; fail=$((fail+1)); }
+
+# ── retro1201(用户「改吧」):修后又犯口径——同细类+近30天+同题10分钟算一次;工具拦截/「·其他」/例行七查/收盘定稿不计 ──
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ retro1201[重犯口径]: relapses/routine_self/finalize_only 判据不对(见上)"; fail=$((fail+1)); }
+import importlib.util as u,os,time
+s=u.spec_from_file_location('retro',os.path.expanduser('~/.trend-scout/retro.py'));r=u.module_from_spec(s);s.loader.exec_module(r)
+now=int(time.time()*1000);ms=lambda d:int(now-d*86400000)
+assert r.routine_self('11-28 22:00轮自审七查:①横向') and r.routine_self('23:00轮自审七查') and not r.routine_self('复审员观察:七查漏了')
+assert r.finalize_only('KOSPI收跌3.2%→KOSPI收跌3.3%') and not r.finalize_only('台股盘中跌0.7%→加权指数盘中跌0.3%') and not r.finalize_only('涨5%→涨7%')
+E=lambda c,dd,i,tid='-':{'ts':ms(dd),'eid':f'{c}{i}','cls':c,'tid':tid,'text':'','src':'','day':''}
+fx=[{'ts':ms(40),'layer':'脚本','desc':''}]
+errs={'a':E('复审挑战·归因',1,0,'77'),'b':dict(E('复审挑战·归因',1,1,'77'),ts=ms(1)+60000),'c':E('复审挑战·归因',35,2),'d':E('复审挑战·归因',2,3,'88')}
+got=r.relapses('复审挑战·归因',fx,errs,now)
+assert sorted(e['eid'] for e in got)==['复审挑战·归因0','复审挑战·归因3'], got   # 同题 10 分钟一次、35 天前的不算
+assert r.relapses('复审挑战·其他',fx,{'x':E('复审挑战·其他',1,0)},now)==[]
+assert r.relapses('工具拦截·涨跌幅不符',fx,{'x':E('工具拦截·涨跌幅不符',1,0)},now)==[]
+EOF
+# ── retro1201:收尾顺序锁——checklist verify 要求本轮复审 PASS 且晚于最后写操作、看板待审=0 ──
+_CO=$(mktemp -d); _ct=9999999990000
+_mk(){ { echo "# mode=刷新 ts=$_ct src=channels.json"; printf 'B0console\t✅(1)\n'; } > "$_CO/c.tsv"; }
+_cv(){ CHECKLIST="$_CO/c.tsv" CHECKLOG="$_CO/log.tsv" RVLOG="$_CO/rv.tsv" ACTIONS="$_CO/a.tsv" CHECKLIST_SKIP_TESTS=1 B0_AUDIT_CMD="$1" "$D/checklist.sh" verify 2>&1; }
+: > "$_CO/rv.tsv"; : > "$_CO/a.tsv"; _mk
+n=$((n+1)); _cv 'echo AUDIT: 待审=0' | grep -q '复审未过' || { echo "❌ retro1201[收尾顺序①]: 没有本轮 review-verify PASS 应拒 verify"; fail=$((fail+1)); }
+printf '%s\t%s\tPASS\tx\n' 9999999991000 "$_ct" > "$_CO/rv.tsv"; printf '%s\tcull\t5\t重复-同标的\tx\t\n' 9999999992000 > "$_CO/a.tsv"; _mk
+n=$((n+1)); _cv 'echo AUDIT: 待审=0' | grep -q '复审过期' || { echo "❌ retro1201[收尾顺序②]: 写操作晚于复审 PASS 应拒 verify"; fail=$((fail+1)); }
+printf '%s\t%s\tPASS\tx\n' 9999999993000 "$_ct" >> "$_CO/rv.tsv"; _mk
+n=$((n+1)); _cv 'echo AUDIT: 待审=2' | grep -q '看板还有待审 2 条' || { echo "❌ retro1201[收尾顺序③]: 看板待审>0 应拒 verify"; fail=$((fail+1)); }
+_mk
+n=$((n+1)); { _cv 'echo AUDIT: 待审=0' | grep -q '清单齐备' && [ ! -e "$_CO/c.tsv" ] && grep -q "ts=$_ct" "$_CO/log.tsv"; } || { echo "❌ retro1201[收尾顺序④]: 复审 PASS 在后、待审 0 应放行并归档到注入的 CHECKLOG"; fail=$((fail+1)); }
+rm -rf "$_CO"
+# ── retro1201:并列暗示因果由提示升拦截(ADI 11-24 重犯、RBRK+ANT 12-01),备注带「同句:<原文>」放行 ──
+_PC=$(mktemp -d); echo '[]' > "$_PC/b0.json"
+_pc(){ CONSOLE_FAKE="$_PC/c.json" ACTIONS="$_PC/a.tsv" SNAPSHOTS="$_PC/s.tsv" REJ="$_PC/r.tsv" REJ_OK="$_PC/ok.tsv" UNLOGGED="$_PC/u.tsv" B0JSON="$_PC/b0.json" CHECK_HITS="$_PC/h.tsv" DS_CLASH="$_PC/e.tsv" WEIGHTS_TIER="$_PC/w.tsv" TOPIC_NO_DOWNSTREAM=1 TOPIC_NO_REVIEW=1 python3 "$D/topic.py" create --domain tradfi --title 'NBIS财报后续跌，收跌9.9%、CRWV跌6.1%' --keywords 'NBIS,CRWV' --rc 有诱因-多源 --pct 'NBIS=90.1/100,CRWV=93.9/100' --note "$1" >/dev/null 2>&1; echo $?; }
+n=$((n+1)); { [ "$(_pc '回归:只并列')" != "0" ] && grep -qF $'\tpair_causal\t拦\tcreate\t' "$_PC/h.tsv"; } || { echo "❌ retro1201[并列因果]: 无「同句:」应拦并记 pair_causal: $(cat "$_PC/h.tsv" 2>/dev/null | tail -2)"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(_pc '同句:Nebius results weighed on AI cloud peers, CoreWeave fell 6%')" = "0" ] || { echo "❌ retro1201[并列因果]: 备注带「同句:<原文>」应放行"; fail=$((fail+1)); }
+rm -rf "$_PC"
+
+# ── retro1201b(用户「拆吧」):下游错标按原因拆细类;撞名表前缀学习放到 2 字母(HPE→HP) ──
+_DS2=$(mktemp -d)
+printf '%s\n' $'1795000000000\tCHAINFLIP\tFLP\t手工\t1\t' $'1795000000001\t比特币矿企\tBTC\t手工\t2\t' > "$_DS2/clash.tsv"
+printf '%s\n' $'1795000000002\t\t9\t误报更正\t生态相关' > "$_DS2/dl.tsv"
+n=$((n+1)); DS_CLASH="$_DS2/clash.tsv" DOWNSTREAM_LOG="$_DS2/dl.tsv" python3 - <<'EOF' || { echo "❌ retro1201b[下游错标拆类]: 原因细类判错(见上)"; fail=$((fail+1)); }
+import importlib.util as u,os
+s=u.spec_from_file_location('retro',os.path.expanduser('~/.trend-scout/retro.py'));r=u.module_from_spec(s);s.loader.exec_module(r)
+cl=r._clash_map()
+want={'下游挂到 FER,本题标的 FERG':'代码前缀撞','下游挂到 DOODLE,本题标的 DOOD':'代码前缀撞','下游挂到 FLP,本题标的 FLIP':'名称撞',
+      '下游挂到 BTC,本题标的 BTDR,CIFR':'中文词带偏','下游挂到 OPTIMUS,本题标的 TSLA,特斯拉':'名称撞','下游挂到 $HUT,本题标的 BTC':'检测器误报',
+      '下游挂到 ENS,本题标的 ULBI':'未定位'}
+got={t:r.ds_cause(t,cl) for t in want}
+assert got==want, got
+E=lambda i,tid,ts,t:{'ts':ts,'eid':i,'cls':'下游错标','tid':tid,'text':t,'src':'下游回读','day':''}
+errs={'a':E('a','5',1,'下游挂到 FER,本题标的 FERG'),'b':E('b','5',2,'下游挂到 FER,本题标的 FERG'),'c':E('c','9',3,'下游挂到 SUI,本题标的 BLUE')}
+r.ds_split(errs)
+assert [errs[k]['cls'] for k in 'abc']==['下游错标·代码前缀撞','下游错标·同题未修好','下游错标·检测器误报'], [errs[k]['cls'] for k in 'abc']
+assert '下游错标·检测器误报' in r.GREEN_CLASSES
+EOF
+_dsl=$(cd "$D" && DS_CLASH="$_DS2/c2.tsv" python3 -c "
+import downstream as d
+print(d.learn_clash({'id':'7','keywords':'HPE,慧与','original_title':'慧与指引上调，HPE盘后涨9%','title':'HPE up 9%'},['HP']))" 2>&1)
+n=$((n+1)); echo "$_dsl" | grep -q '「HPE」→ HP' || { echo "❌ retro1201b[撞名表2字母]: HPE→HP 应自动学进撞名表,得 $_dsl"; fail=$((fail+1)); }
+rm -rf "$_DS2"
 
 [ "$fail" -eq 0 ] && {
 

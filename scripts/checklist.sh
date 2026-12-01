@@ -1,6 +1,6 @@
 #!/bin/bash
 # v2.9.70 通道齐备清单——先列全清单再打勾;verify 不过不得出报告(对偶 log-snapshot.sh)
-DIR="$HOME/.trend-scout"; F="${CHECKLIST:-$DIR/current-checklist.tsv}"; LOG="$DIR/checklists.log.tsv"
+DIR="$HOME/.trend-scout"; F="${CHECKLIST:-$DIR/current-checklist.tsv}"; LOG="${CHECKLOG:-$DIR/checklists.log.tsv}"
 case "$1" in
 start)
   # v2.9.76:模板从 channels.json 生成——通道清单单一事实源,改通道只改 json
@@ -55,6 +55,21 @@ verify)
   if [ -n "$RUNTS" ]; then
     RJ=$(python3 "$DIR/ledger.py" unresolved "$RUNTS" 2>&1)
     [ -n "$RJ" ] && BAD="$BAD"$'\n'"拒写/未落账未处理(其后同动作同 id 落账即自动处理;否则 log-action.sh reject-ok <ts> <说明>): "$'\n'"$RJ"
+  fi
+  # 12-01(用户「改吧」):收尾顺序锁。复审员→review-verify→checklist verify 的顺序原来只写在 SKILL 里,
+  #   10-24、12-01 09:40 两次先跑了 verify(清单归档后才复审);12-01 17:00 轮 verify 归档后系统又冒出待审题,只好从存档恢复清单。
+  #   ① 本轮 review-verify 最近一次须 PASS,且 PASS 晚于本轮最后一次写操作(写完再审,不许拿旧的 PASS)
+  #   ② 现拉看板待审(status 1/2)须为 0——原来只在 lark-push 推送前查,查到时清单已归档
+  if [ -n "$RUNTS" ] && [ -z "$CHECKLIST_NO_ORDER" ]; then
+    RVL="${RVLOG:-$DIR/review-verify.log.tsv}"; ACT="${ACTIONS:-$DIR/actions.tsv}"
+    RV=$(awk -F'\t' -v t="$RUNTS" '$2==t {s=$3; w=$1} END{print s" "w}' "$RVL" 2>/dev/null)
+    RV_S=${RV%% *}; RV_T=${RV##* }
+    LASTW=$(awk -F'\t' -v t="$RUNTS" '$1+0>=t+0 && $2 ~ /^(create|cull|update|restore|merge|publish)$/ {m=$1} END{print m+0}' "$ACT" 2>/dev/null)
+    if [ "$RV_S" != "PASS" ]; then BAD="$BAD"$'\n'"复审未过:review-verify.sh $RUNTS 最近一次不是 PASS——顺序是 复审员→review-verify→checklist verify"
+    elif [ "${LASTW:-0}" -gt "${RV_T:-0}" ]; then BAD="$BAD"$'\n'"复审过期:本轮最后一次写操作晚于 review-verify PASS——补审新写的题再 verify"; fi
+    B0C="${B0_AUDIT_CMD:-$DIR/b0-audit.sh --fetch}"
+    PEND=$(eval "$B0C" 2>/dev/null | grep -oE '待审=[0-9]+' | tail -1 | cut -d= -f2)
+    [ -n "$PEND" ] && [ "$PEND" -gt 0 ] && BAD="$BAD"$'\n'"看板还有待审 $PEND 条(系统新建 status 1/2)——先处置清零、补审,再 verify"
   fi
   if [ -n "$BAD" ]; then echo "🚨 verify 不通过,不得出报告:"; echo "$BAD"; exit 1; fi
   # v3.6.2(09-29 Evose 第 46 轮):沙箱里整套回归要 11 分钟(本机 19 秒),而 Evose 脚本每轮都是同一个发布包。

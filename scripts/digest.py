@@ -7,7 +7,7 @@
   新闻里根本没有 84 道(靠漏建对账/系统建题/涨跌榜/事件日历发现)。只在正文里的 13 道,加「正文另提代码」补回 6 道,
   剩 7 道里 6 道另有通道兜底,真可能漏的 1 道(11-18 CRM/NOW 软件股)。摘要只去正文不去条目;
   正文级的新名字检测仍由 hot-scan(hot-names.py)扫全文,不受影响。
-试跑(三行写在 trial-digest.md):通过=影子期两轮 `digest.py check` 漏 0 且价格行齐;最多 2 轮;样本外=12-01 实时数据。
+试跑(三行写在 trial-digest.md):第一次(12-01 两轮)没过——存档 media 路是热门榜不是最新快讯;已补 latest_media,第二次试跑见 trial-digest.md。
 
 用法:
   digest.py all [--mode 首扫|刷新]   新闻+事件检索+价格+看板一次出,落 ~/.trend-scout/digest/<ts>.txt(+同名 .json 原文)并打印;
@@ -16,7 +16,7 @@
   digest.py prices                      只出价格:10 币+XAUT/PAXG(币安合约 24h)、原油/黄金/美元/VIX/三大指数 ETF(雅虎,同 coverage.quote 口径)
   digest.py check <run_ts>              影子对照:本轮新建/恢复的题,标的在摘要里看得到吗;只在正文里的有没有别的通道兜底;
                                         漏>0 或价格缺 → 退出 1,结果追加 trial-digest.tsv
-注入(回归):DIGEST_DUMP(新闻存档 json) DIGEST_QUERIES_JSON({类别:[条目]}) DIGEST_NO_QUERY=1 DIGEST_BN_JSON(币安 24hr 全表)
+注入(回归):DIGEST_DUMP(新闻存档 json) DIGEST_MEDIA_JSON(最新快讯条目) DIGEST_QUERIES_JSON({类别:[条目]}) DIGEST_NO_QUERY=1 DIGEST_BN_JSON(币安 24hr 全表)
   COVERAGE_QUOTES(雅虎,与 coverage.quote 同名注入) DIGEST_DIR DIGEST_NOW_MS DIGEST_TRIAL ACTIONS B0JSON COVERAGE_LOG EVENTS。
 """
 import collections, glob, json, os, re, subprocess, sys, time
@@ -105,6 +105,29 @@ def load_dump(hours, fresh=False):
     return json.load(open(path, encoding='utf-8')), path
 
 
+def latest_media(hours):
+    """按时间取最新媒体快讯(sources=[media],一次上限 50 条)。→ (条目, 报错或 None)
+    12-01 试跑第 2 轮漏了 BlockBeats 15:06「韩国KOSPI指数收涨1.2%」:hot-scan 存档里「media」那一路没传 sources,
+      接口退回热门榜(6h 只 24 条、按热度挑),而原 news事件面传 sources=[media] 按时间取。这里补上同一口径。
+    实测(12-01 15:25):sources=[media] 严格按时间倒序、没有翻页参数,50 条只覆盖最近约 25 分钟(原通道 30 条约 15 分钟),
+      1d 与 4h 返回相同——拉不满 4 小时,所以摘要表头打出实际覆盖时段,不冒充全窗口。"""
+    inj = os.environ.get('DIGEST_MEDIA_JSON')
+    if inj:
+        return json.load(open(inj, encoding='utf-8')), None
+    if os.environ.get('DIGEST_NO_QUERY'):
+        return [], None
+    try:
+        import news_fetch as nf
+        r = nf.SSE().call('news', {'asset_type': 'crypto', 'sources': ['media'], 'time_range': '1d' if hours > 6 else '4h',
+                                   'limit': 50, 'verbosity': 'standard'})
+        if '_error' in r:
+            return [], r['_error'][:120]
+        res = r.get('results') or {}
+        return nf._norm(res.get('articles') or [], 'media:latest') + nf._norm(res.get('social') or [], 'media:latest'), None
+    except (Exception, SystemExit) as e:
+        return [], str(e)[:160]
+
+
 def event_items(hours):
     if os.environ.get('DIGEST_NO_QUERY'):
         return {}, {}
@@ -149,9 +172,23 @@ def news(hours, fresh=False):
             if k and k not in seen:
                 seen.add(k)
                 items.append(it)
+    lm, lm_err = latest_media(hours)
+    if lm_err:
+        errs['最新快讯'] = lm_err
+    lts = [it.get('ts') or 0 for it in lm if it.get('ts')]
+    for it in lm:
+        if (it.get('ts') or 0) < cut:
+            continue
+        cnt['最新快讯'] += 1
+        raws.append(clean(it.get('text')))
+        k = _dedupe_key(it)
+        if k and k not in seen:
+            seen.add(k)
+            items.append(it)
     items.sort(key=lambda x: -(x.get('ts') or 0))
+    span = f";最新快讯覆盖 {_hm(min(lts))}→{_hm(max(lts))}(接口一次上限 50 条,更早的快讯看不到)" if lts else ''
     L.append(f"== 新闻(近 {hours}h;存档 {_hm(d.get('ts'))} 拉取;" + ' / '.join(f'{k} {v}' for k, v in sorted(cnt.items()))
-             + f";去重后 {len(items)} 条;每条=标题+正文开头 {HEAD} 字,｜后是正文里另提的代码) ==")
+             + f"{span};去重后 {len(items)} 条;每条=标题+正文开头 {HEAD} 字,｜后是正文里另提的代码) ==")
     L += [fmt_item(it) for it in items]
     ev, ev_err = event_items(hours)
     errs.update({f'检索·{k}': v for k, v in ev_err.items()})

@@ -226,6 +226,8 @@ def load_errors():
         elif len(r) >= 7:
             if r[5] == '自审' and routine_self(r[4]):   # 11-25:已入册的例行七查留痕(旧筛漏掉的)读时剔除,errors.tsv 仍 append-only
                 continue
+            if r[5] == '纠错-自纠' and finalize_only(r[4]):   # 12-01:收盘定稿只改数字(差≤0.2)不是错
+                continue
             errs[r[1]] = dict(ts=int(r[0]), eid=r[1], cls=r[2], tid=r[3], text=r[4], src=r[5], day=r[6])
     for e, c in tags.items():
         if e in errs:
@@ -242,7 +244,76 @@ def load_errors():
     for e in errs.values():
         if e['cls'] == '漏建' and any(d == e['day'] and tk == e['tid'] and ts > e['ts'] for d, tk, ts in caught):
             e['cls'] = '漏建·当轮拦下'
+    ds_split(errs, tags)
     return errs
+
+
+DS_RE = re.compile(r'下游挂到\s*([^,，]+?)\s*[,，]\s*本题标的\s*(.*)')
+
+
+def _clash_map():
+    out = collections.defaultdict(list)
+    for r in _tsv(_p('DS_CLASH', 'ds-clash.tsv')):
+        if len(r) >= 3:
+            out[r[2].upper()].append(r[1])
+    return out
+
+
+def ds_cause(text, clash):
+    """下游错标按原因分(12-01 用户「拆吧」):挂错的符号 X 与本题标的 Y 的关系。
+    代码前缀撞=某个 Y 以 X 开头(FERG→FER、PDD→PD、HPE→HP、FLIP→FLP,下游按代码前缀模糊匹配);
+    名称撞=撞名表里有英文整词触发(Rocket Lab→LAB、Mask→MASK、Momentum→MASS);中文词带偏=撞名表里是中文触发词(比特币矿企→BTC);
+    都对不上=未定位。"""
+    m = DS_RE.search(text or '')
+    if not m:
+        return '未定位'
+    if m.group(1).strip().startswith('$'):
+        return '检测器误报'   # 「$HUT」=股票永续,等效不算错标(11-07 起检测器先去美元号)
+    xs = [x.strip().upper() for x in re.split(r'[/、]', m.group(1)) if x.strip()]
+    ys = [y.strip().upper() for y in re.split(r'[,，]', m.group(2)) if y.strip()]
+    code = lambda y: re.fullmatch(r'[A-Z0-9.]+', y)
+    for x in xs:   # 两个方向都算:FERG→FER(下游截短)、DOOD→DOODLE(下游挂到更长的同前缀代码)
+        if any(y != x and code(y) and (y.startswith(x) or (len(y) >= 3 and x.startswith(y))) for y in ys):
+            return '代码前缀撞'
+    for x in xs:
+        trig = clash.get(x, [])
+        if any(not t.isascii() for t in trig):
+            return '中文词带偏'
+        if any(t.upper() != x and t.upper().startswith(x) for t in trig):
+            return '代码前缀撞'
+        if trig:
+            return '名称撞'
+    if any(re.fullmatch(r'[A-Z]{4,}', x) for x in xs):
+        return '名称撞'   # 挂到的是英文名称词(OPTIMUS/BLOOM/ROBINHOOD/MASS),来自英文标题里的公司/产品名
+    return '未定位'
+
+
+def ds_split(errs, tags=None):
+    """「下游错标」原是一个类,修了 12 次、每次修的是一个具体触发词,下一道题换个词又错,周表修后重犯率被它一直往上拉。
+    读时按原因拆细类;同一道题隔天又被读到挂错=上次修法没修住,单列「同题未修好」(最该看的一类)。人工 tag 过的不动。"""
+    tags = tags or {}
+    clash = _clash_map()
+    fa = {p[2] for p in _tsv(_p('DOWNSTREAM_LOG', 'downstream.log.tsv')) if len(p) >= 4 and p[3] == '误报更正'}
+    seen = set()
+    for e in sorted((e for e in errs.values() if e['cls'] == '下游错标' and e['eid'] not in tags), key=lambda e: e['ts']):
+        tid = e.get('tid') or ''
+        if tid in fa:
+            e['cls'] = '下游错标·检测器误报'   # 该题后来登记过误报更正(检测器判错,不是挂错;更正之后又报的那几行也是)
+        elif tid and tid != '-' and tid in seen:
+            e['cls'] = '下游错标·同题未修好'
+        else:
+            e['cls'] = '下游错标·' + ds_cause(e['text'], clash)
+        if tid and tid != '-':
+            seen.add(tid)
+
+
+# 原来登记在「下游错标」下的 12 次修复,按各自修的原因归到细类(12-01 拆类时逐条对过说明)
+DS_FIX_MAP = {
+    1792049128381: ('名称撞',), 1793197114245: ('名称撞',), 1793806547882: ('名称撞',), 1793850027805: ('名称撞',),
+    1794059215311: ('检测器误报',), 1794285272582: ('代码前缀撞', '名称撞'), 1795014560366: ('名称撞',),
+    1795102369642: ('代码前缀撞',), 1795352731991: ('同题未修好',), 1795792431898: ('检测器误报',),
+    1796051761956: ('中文词带偏',), 1796053134225: ('同题未修好',),
+}
 
 
 def cmd_collect():
@@ -260,6 +331,10 @@ def load_fixes():
     out = collections.defaultdict(list)
     for r in _tsv(FIX):
         if len(r) >= 4:
+            if r[1] == '下游错标':   # 12-01 拆类:旧登记按 DS_FIX_MAP 归细类,没对上的归「未定位」
+                for sub in DS_FIX_MAP.get(int(r[0]), ('未定位',)):
+                    out['下游错标·' + sub].append(dict(ts=int(r[0]), layer=r[2], desc=r[3]))
+                continue
             out[r[1]].append(dict(ts=int(r[0]), layer=r[2], desc=r[3]))
     return out
 
@@ -267,7 +342,7 @@ def load_fixes():
 LEGACY_EXPECTED = ('不加层', '不再加层')
 # 当轮拦下/抽样口径这几类出现越多说明闸越起效,day/prune/week 都不计「修后又犯」(retro1130:week 原来没排除,
 #   周报 ⑨ 把「漏建·当轮拦下×371」列成修后又犯)
-GREEN_CLASSES = ('漏建·当轮拦下', '行情漂移·当轮拦下', '盲审·抽样口径')
+GREEN_CLASSES = ('漏建·当轮拦下', '行情漂移·当轮拦下', '盲审·抽样口径', '下游错标·检测器误报')   # 12-01:检测器判错不是挂错
 
 
 def expected_since(cls, fx):
@@ -283,6 +358,35 @@ def expected_since(cls, fx):
     return None
 
 
+RELAPSE_DAYS = int(os.environ.get('RELAPSE_DAYS', '30'))
+RELAPSE_DEDUP_MS = 10 * 60000
+
+
+def bucket(cls):
+    """「·其他」类是大杂烩(什么错都往里装),修了其中一种、别的照样进来——不能据此判「修后又犯」,只提示去归类。"""
+    return cls == '其他' or cls.endswith('·其他')
+
+
+def relapses(cls, fx, errs, now=None):
+    """12-01(用户「改吧」):「修后又犯」只认同一细类、最近一次修复之后、近 30 天内的错误;同一题号 10 分钟内的算一次。
+    不计:🟢 类(当轮拦下/抽样口径)、预期拦截、全部「工具拦截·」类(写前拦下=工具起效,没流出)、「·其他」大杂烩类。
+    由来:12-01 盘点 10 个 🔴 类共 18 次「修后又犯」,真同一机制再犯只有 2 次(ADI 并列归因、收尾顺序);其余是大杂烩类混入
+    无关错误 10 次、例行留痕/工具拦下/收盘定稿/系统改写误记 6 次,另有 10 月的旧账因不限时间一直算。"""
+    if not fx or cls in GREEN_CLASSES or expected_since(cls, fx) or cls.startswith('工具拦截') or bucket(cls):
+        return []
+    now = now or int(time.time() * 1000)
+    last = max(f['ts'] for f in fx)
+    cut = now - RELAPSE_DAYS * 86400000
+    out, seen = [], {}
+    for e in sorted((e for e in errs.values() if e['cls'] == cls and e['ts'] > last and e['ts'] >= cut), key=lambda e: e['ts']):
+        k = e.get('tid') or e['eid']
+        if k not in ('', '-') and k in seen and e['ts'] - seen[k] <= RELAPSE_DEDUP_MS:
+            continue
+        seen[k] = e['ts']
+        out.append(e)
+    return out
+
+
 def cmd_fix(a):
     if len(a) < 3 or a[1] not in ('用例', '脚本', '规则', '数据', '预期'):
         sys.exit('用法: retro.py fix <错类> <用例|脚本|规则|数据|预期> "<修了什么/在哪>"')
@@ -293,9 +397,30 @@ def cmd_fix(a):
     print(f'✔ 已登记修复:{a[0]} → {a[1]}')
 
 
+ROUTINE_RE = re.compile(r'^\s*(?:\d{1,2}-\d{1,2}\s*)?(?:\d{1,2}:\d{2})?\s*轮?\s*自审七查')
+
+
 def routine_self(note):
-    """11-25 retro:自审七查例行留痕(可带「23:00轮」这类轮次前缀)不是错误;只看开头 12 字内,正文里提到七查的真发现照算"""
-    return '自审七查' in (note or '')[:12]
+    """11-25 retro:自审七查例行留痕(可带「23:00轮」这类轮次前缀)不是错误;正文里提到七查的真发现照算。
+    12-01:原来只看开头 12 字,「11-28 22:00轮自审七查」前缀正好 12 字,七查落在第 13 字起,被记成「自审发现·价格腿」
+    还算了一次修后又犯——改成按「[月-日] [时:分][轮]自审七查」开头匹配。"""
+    return bool(ROUTINE_RE.match(note or ''))
+
+
+_NUM = re.compile(r'\d+(?:\.\d+)?')
+
+
+def finalize_only(text):
+    """12-01:纠错-自纠里「只改了数字、每处差 ≤0.2」的是收盘定稿(KOSPI 收跌3.2%→3.3%、涨6.2%→6.3%),不是错——
+    盘中题收盘后按收盘价定稿本来就是规定动作,却被记成「纠错·时效口径」、算了修后又犯。题面骨架变了的(补字/换词)照算。"""
+    if '→' not in (text or ''):
+        return False
+    a, b = text.split('→', 1)
+    if _NUM.sub('#', a).strip() != _NUM.sub('#', b).strip():
+        return False
+    na, nb = [float(x) for x in _NUM.findall(a)], [float(x) for x in _NUM.findall(b)]
+    diffs = [abs(x - y) for x, y in zip(na, nb) if x != y]
+    return len(na) == len(nb) and bool(diffs) and max(diffs) <= 0.2
 
 
 def cmd_tag(a):
@@ -321,16 +446,21 @@ def cmd_day(a):
         hist = [e for e in errs.values() if e['cls'] == cls and e['day'] < day]
         fx = fixes.get(cls, [])
         last_fix = max((f['ts'] for f in fx), default=None)
-        after = [e for e in es if last_fix and e['ts'] > last_fix]
+        _rl = {e['eid'] for e in relapses(cls, fx, errs)}
+        after = [e for e in es if e['eid'] in _rl]
         ex = expected_since(cls, fx)
         if cls == '漏建·当轮拦下':
             state = '🟢 对账当轮拦下并已补建/弃建(流程起效,不计流出)'
         elif cls == '行情漂移·当轮拦下':
             state = '🟢 真写前工具重读拦下行情漂移(未流出,不计重犯)'
+        elif cls == '下游错标·检测器误报':
+            state = '🟢 检测器判错(等效代码/生态相关,已登记误报更正),不是挂错'
         elif cls == '盲审·抽样口径':
             state = '🟢 抽样口径问题,不是生产判错(非我撤/撤后题面被改写/撤因要背景但没附;v3.7.18、v3.7.40 已改出题)'
         elif ex:
             state = f'🟢 预期拦截({time.strftime("%m-%d", time.localtime(ex / 1000))} 判定:工具写前当轮拦下并给出改法,不计重犯)'
+        elif bucket(cls):
+            state = '🟡 「·其他」大杂烩类——先 retro.py tag 归到细类再判重犯(不计修后又犯)'
         elif after:
             state = f'🔴 修过({len(fx)}次)仍重犯——上次修法无效,换一层修(规则文字→脚本/用例)'
         elif fx and last_fix and all(e['ts'] <= last_fix for e in es):
@@ -448,8 +578,7 @@ def prune(days=30, errs=None, fixes=None, now=None):
     for cls, fx in fixes.items():
         if cls in GREEN_CLASSES or expected_since(cls, fx):   # 11-07 复盘:🟢 类=当轮捞出,出现越多说明闸越起效,不是「越修越多」;retro1130 加预期拦截与抽样口径
             continue
-        last = max(f['ts'] for f in fx)
-        again = [e for e in errs.values() if e['cls'] == cls and e['ts'] > last]
+        again = relapses(cls, fx, errs, int(now * 1000))   # prune 的 now 是秒
         if len(fx) >= 3 and again:
             out.append(f'- ④ {cls}:修了 {len(fx)} 次、最后一次修后又犯 {len(again)} 次——停止再加一层,先审规则本身(口径对不对、该不该合并/删)')
     return L + (out or ['- 本晚无达标候选'])
@@ -564,8 +693,9 @@ def week(days=7):
     rows = []
     for cls, fx in fixes.items():
         first = min(f['ts'] for f in fx)
-        after = [e for e in errs.values() if e['cls'] == cls and e['ts'] > max(f['ts'] for f in fx)]
-        rows.append((cls, len(fx), len(after), '预期' if (cls in GREEN_CLASSES or expected_since(cls, fx)) else max(fx, key=lambda f: f['ts'])['layer']))
+        after = relapses(cls, fx, errs)
+        _green = cls in GREEN_CLASSES or expected_since(cls, fx) or cls.startswith('工具拦截')
+        rows.append((cls, len(fx), len(after), '预期' if _green else ('待归类' if bucket(cls) else max(fx, key=lambda f: f['ts'])['layer'])))
     return len(wk), len({e['cls'] for e in wk}), rows
 
 
@@ -574,7 +704,9 @@ def cmd_week(a):
     print(f'近期错误 {n} 条 / {c} 类;修过的错类 {len(rows)} 个:')
     for cls, nf, na, layer in sorted(rows, key=lambda r: -r[2]):
         if layer == '预期':
-            print(f"  🟢 {cls}:当轮拦下/预期拦截类,之后又出现 {na} 次不计重犯")
+            print(f"  🟢 {cls}:当轮拦下/预期拦截/工具拦截类,写前拦下不计重犯")
+        elif layer == '待归类':
+            print(f"  🟡 {cls}:大杂烩类,修 {nf} 次——先 retro.py tag 归细类,不计修后又犯")
         else:
             print(f"  {'🔴' if na else '🟢'} {cls}:修 {nf} 次(最近一次在{layer}层),修后又犯 {na} 次")
 

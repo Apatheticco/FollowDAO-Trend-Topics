@@ -185,7 +185,7 @@ def learn_clash(t, bad):
                 u = w.upper()
                 if u == s:
                     found.append((u, '整词', where))
-                elif len(s) >= 3 and u.startswith(s):
+                elif len(s) >= 2 and u.startswith(s):   # 12-01:原 ≥3,HPE→HP 11-24 犯两次都没学进撞名表
                     found.append((u, '前缀', where))
         seen = set()
         for u, how, where in found:
@@ -243,7 +243,7 @@ def fix_hint(t, wrong):
     kws = [k.strip() for k in (t.get('keywords') or '').split(',') if k.strip()]
     zh, en = t.get('original_title') or '', t.get('title') or ''
     syms = {w.strip().upper().split('.')[0] for w in wrong if w.strip()}
-    hit = lambda u, s: u == s or (len(s) >= 3 and u.startswith(s))
+    hit = lambda u, s: u == s or (len(s) >= 2 and u.startswith(s))   # 12-01:同 learn_clash 放到 2 字母(HPE→HP)
     in_kw, in_ti = [], []
     for k in kws:
         if any(hit(w.upper(), s) for w in WORD.findall(k) for s in syms) and k not in in_kw:
