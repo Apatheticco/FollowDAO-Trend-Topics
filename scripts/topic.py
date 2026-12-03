@@ -77,7 +77,7 @@ def shadowed():
 
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
-           ('非当日收盘', 'close_too_early'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
+           ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
            ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'))
 
 
@@ -681,6 +681,9 @@ def cmd_create(a, c):
         _ce = close_too_early(a.title, note_of(a), kw)
         if _ce:
             block(_ce, 'create', '-', a.rc, check='close_too_early')
+        _cq = close_quote_stale(a.title, note_of(a), kw)
+        if _cq:
+            block(_cq, 'create', '-', a.rc, check='close_quote_stale')
     # 11-09 用户定(v3.7.30):排序权重四档,判档单一定义=weight.py/weights.json;--tier 人工指定须带 --tier-why
     import weight as _wt
     if a.tier:
@@ -829,6 +832,9 @@ def cmd_update(a, c, status=None, act='update'):
             _ce = close_too_early(new_title, note_of(a), kw if kw else [k.strip() for k in (t.get('keywords') or '').split(',')])
             if _ce:
                 block(_ce, act, a.id, a.rc, check='close_too_early')
+            _cq = close_quote_stale(new_title, note_of(a), kw if kw else [k.strip() for k in (t.get('keywords') or '').split(',')])
+            if _cq:
+                block(_cq, act, a.id, a.rc, check='close_quote_stale')
         if t.get('domain') == 'crypto':
             import pct as _pc
             _bt = _pc.bn_title_mismatch(new_title, kw if kw else [k.strip() for k in (t.get('keywords') or '').split(',')])
@@ -1095,6 +1101,10 @@ def cross_day_dup(rc, note, t, getter, gap_h=16):
     全部是隔天且同向才拦。查不到的 id 不拦(同 dup_target),不在线的交给 dup_target。"""
     if rc != '重复-同标的' or not t:
         return None
+    # 12-02:11-12 承接规则(窗口短 A/B 档系统题→自建 24h 题承接、原题撤 重复-同标的)与本闸冲突——承接题必然建得更晚,
+    #   跨过 UTC 零点就被当成「隔天另一段行情」拦下(12-02 09:40 轮 10 条承接撤题全拦)。承接是同一事件换新题接着讲,
+    #   不是两段行情:备注写「承接」且被引用的留存题晚于本题建,就不按跨日拦。
+    承接 = '承接' in (note or '')
     me, t0 = _dir(t.get('title')), _ts(t.get('created_at'))
     if not me or t0 is None:
         return None
@@ -1113,6 +1123,8 @@ def cross_day_dup(rc, note, t, getter, gap_h=16):
         # 11-28 周报 Q23(用户定):「同一天」按建题时刻的 UTC+0 日期判,取代原「相隔<16小时」近似
         #   (17:30 建盘前题与次日 09:40 定稿相隔 16h10m 被判跨日;10000004075 撤不掉即此)。
         if t1 is None or _utc_day(t1) == _utc_day(t0) or _dir(o.get('title')) != me:
+            return None
+        if 承接 and t1 > t0:
             return None
         hits.append(f'{i}(UTC {_utc_day(t1)} vs {_utc_day(t0)})')
     if not hits:
@@ -1254,6 +1266,51 @@ def close_too_early(title, note, kws, now=None):
             return None
     if (13, 30) <= (u.hour, u.minute) < (20, 0):
         return (f'{"标题" if hit_t else "备注"}写了收盘,但美股正在盘中({u:%H:%M} UTC)——盘中价用「盘中」前缀;确是前一交易日收盘在备注写「非当日收盘」')
+    return None
+
+
+# retro1202(用户 12-02 当面批):10000004165 沐曦 15:02 读长桥,报价时间戳其实是 14:47(A股行情延迟约15分钟),
+#   被当成收盘价写进「收涨」,复审员挑战后才改。close_too_early 只看写题时刻,写题时刻已过收盘就放行,拦不住「收盘后读到的延迟盘中价」。
+#   这里看报价自己的时间戳:亚洲四市收盘后 90 分钟内写「收涨/收跌/收于」,备注须写「时间戳 HH:MM」(交易所当地时间),
+#   且每个时间戳都不早于收盘时刻;90 分钟后延迟价早已刷新,不再要求。例外同 close_too_early:备注写「非当日收盘」。
+CLOSE_QUOTE_MKT = [  # (识别正则, 当地收盘时:分, 当地相对 UTC 小时)
+    (re.compile(r'沪深|创业板|A股|上证|深证|\.SH|\.SZ|000300|399006'), (15, 0), 8),
+    (re.compile(r'恒指|恒生|港股|\.HK|HSI'), (16, 0), 8),
+    (re.compile(r'日经|东证|\.T\b|N225|铠侠|285A'), (15, 30), 9),
+    (re.compile(r'KOSPI|\.KS|KS11|韩股'), (15, 30), 9),
+]
+QUOTE_TS = re.compile(r'(?:时间戳|报价时间|报价时刻)\s*[:：]?\s*(\d{1,2})[:：](\d{2})')
+
+
+def close_quote_stale(title, note, kws, now=None):
+    """亚洲四市「收涨/收跌/收于」:收盘后 90 分钟内,备注必须带报价时间戳且不早于收盘;否则拦。返回拦截说明或 None。"""
+    import datetime as _dt
+    note = note or ''
+    if '非当日收盘' in note or not re.search(r'收涨|收跌|收于', title or ''):
+        return None
+    if now is None and os.environ.get('CONSOLE_FAKE'):
+        return None
+    now = now or time.time()
+    u = _dt.datetime.utcfromtimestamp(now)
+    if u.weekday() >= 5:
+        return None
+    hay = (title or '') + ' ' + ' '.join(kws or [])
+    for rx, (h, m), off in CLOSE_QUOTE_MKT:
+        if not rx.search(hay):
+            continue
+        local = u + _dt.timedelta(hours=off)
+        mins = (local.hour * 60 + local.minute) - (h * 60 + m)
+        if not (0 <= mins <= 90):
+            return None
+        ts = [(int(a), int(b)) for a, b in QUOTE_TS.findall(note)]
+        if not ts:
+            return (f'收盘后 {mins} 分钟内写「收涨/收跌」:备注须写报价「时间戳 HH:MM」(交易所当地时间)——长桥A股行情延迟约15分钟,'
+                    f'收盘后读到的可能还是盘中价(retro1202 沐曦 15:02 读到 14:47 价);确是前一交易日收盘在备注写「非当日收盘」')
+        stale = [f'{a:02d}:{b:02d}' for a, b in ts if (a, b) < (h, m)]
+        if stale:
+            return (f'报价时间戳 {"/".join(stale)} 早于收盘 {h:02d}:{m:02d}——是延迟的盘中价,不能写「收涨/收跌」:'
+                    f'等时间戳到收盘后再写,或用「盘中」前缀')
+        return None
     return None
 
 

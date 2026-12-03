@@ -520,6 +520,13 @@ def _gate_names():
         return []
 
 
+# 12-01 每晚复盘:topic.py 11-21 起只在检查真会触发时记「豁免」(WAIVER_APPLIES),但 check-hits.tsv 里 11-21 以前的旧行
+#   (预告题/状态修正建题时带「豁免价格腿」、改数字-定稿带「方向不明确」)仍被读成豁免,减法②报「succession_price_leg 靠豁免过 8 次」,
+#   实际按触发条件算只有 1 次。读时按同一口径过滤,与 topic.WAIVER_APPLIES 的 rc 条件一致。
+WAIVER_RC_OK = {'succession_price_leg': lambda rc: rc == '承接更新',
+                'price_only': lambda rc: rc != '改数字-定稿'}
+
+
 def prune(days=30, errs=None, fixes=None, now=None):
     """v3.7.22 减法出口(用户 11-03 定):每晚复盘原来只有「换一层修」一条路,只加不减——10-15→11-02 topic.py 471→836 行、
     回归 284→369 条,每日错误 10~29 条没有往下走,工具拦截占比反而上升。这里列出该复核要不要留的规则,四类:
@@ -549,7 +556,7 @@ def prune(days=30, errs=None, fixes=None, now=None):
         if len(r) >= 3 and int(r[0]) >= cut:
             if r[2] == '拦':
                 blk[r[1]] += 1
-            elif r[2] == '豁免':
+            elif r[2] == '豁免' and WAIVER_RC_OK.get(r[1], lambda rc: True)(r[5] if len(r) > 5 else ''):
                 wv[r[1]] += 1
     span = _span(hits)
     if span >= days:

@@ -80,7 +80,7 @@ for sid in $(echo "${SAMP#SAMPLED=}" | tr ',' ' '); do
   #   (11-27 23:00 轮 7 次工具调用却报抽样 7 条;此前只查「自检:」字样)
   _ln=$(grep -E "^${sid}\|" "$F" | head -1)
   if printf '%s' "$_ln" | grep -qE "自检[:：]" \
-     && printf '%s' "$_ln" | grep -qiE "长桥|longbridge|币安|binance|bybit|okx|yahoo|followin|news|metrics|金十|jin10|pct\.py|coingecko|tradingview|WebSearch|twitter|lark" \
+     && printf '%s' "$_ln" | grep -qiE "长桥|longbridge|币安|binance|bybit|okx|yahoo|followin|news|metrics|金十|jin10|pct\.py|coingecko|tradingview|WebSearch|twitter|lark|exa|tavily|gate" \
      && printf '%s' "$_ln" | grep -qE "[0-9]{1,2}:[0-9]{2}"; then NS=$((NS+1)); else FAKE="$FAKE $sid"; fi
 done
 [ -n "$FAKE" ] && echo "⚠️ 抽样行缺「自检:」或缺检索源名/检索时刻 HH:MM(Q24),不计入:$FAKE"
@@ -126,8 +126,15 @@ NEED=$(( (TOTAL*PCT+9)/10 )); [ "$NEED" -lt 3 ] && NEED=3; [ "$NEED" -gt "$TOTAL
 #   这里兜底:判否定却通篇肯定词的行捞出来提示复核。存在「撤对了但 rc 贴错」这类合法的部分否定,故只 WARN。
 # 12-01(学习回路 review 第 6 条,用户「按你的建议都做」):判「处置有误」的行,理由开头须带依据标签,每晚复盘按标签分错类
 #   (近 30 天真错误 102 条里 22% 归「·其他」,复审挑战最多——不知道是哪条规则出的错就学不到)
-NOTAG=$(grep -E "^[0-9]+\|处置有误\|" "$F" | grep -cvE "^[0-9]+\|处置有误\|[[:space:]]*\[(闸[1-6]|撤因码|漏送|前台不一致|豁免误用)\]" || true)
-[ "${NOTAG:-0}" -gt 0 ] && { echo "🚨 $NOTAG 行判「处置有误」没带依据标签——理由开头写 [闸1]~[闸6]/[撤因码]/[漏送]/[前台不一致]/[豁免误用] 之一(只补标签,不改结论)"; log FAIL "处置有误缺标签 $NOTAG"; exit 1; }
+# 12-01(发布 2026-12-01a):Evose 复审员的挑战行按它自己的约定开头写【严重】/【一般】(evose-round challenges 靠开头这个词分流,
+#   两种「开头」不能同时满足)——evose-round 调用时传 REVIEW_TAG_MODE=evose,认它现成的类别标签;本机不传,照旧认闸号标签
+if [ "${REVIEW_TAG_MODE:-}" = "evose" ]; then
+  TAGRE='(自检(:|：)[[:space:]]*)?【(严重|一般)】'; TAGHINT='【严重】或【一般】(Evose 约定,可跟在「自检:」后)'
+else
+  TAGRE='\[(闸[1-6]|撤因码|漏送|前台不一致|豁免误用)\]'; TAGHINT='[闸1]~[闸6]/[撤因码]/[漏送]/[前台不一致]/[豁免误用] 之一'
+fi
+NOTAG=$(grep -E "^[0-9]+\|处置有误\|" "$F" | grep -cvE "^[0-9]+\|处置有误\|[[:space:]]*$TAGRE" || true)
+[ "${NOTAG:-0}" -gt 0 ] && { echo "🚨 $NOTAG 行判「处置有误」没带依据标签——理由开头写 $TAGHINT(只补标签,不改结论)"; log FAIL "处置有误缺标签 $NOTAG"; exit 1; }
 SUS=$(grep -E "^[0-9]+\|(挑战|处置有误)\|" "$F" | grep -cE "准确|贴切|成立|确实|正确|无误" || true)
 [ "${SUS:-0}" -gt 0 ] && echo "⚠️ 裁决词存疑 $SUS 行:判「挑战/处置有误」但理由含肯定词(准确/贴切/成立/确实/正确)——逐行复核它到底反对什么,别当成真分歧落账(v3.0.9)"
 # Q24:有回放题答案就核召回——已知判错一条没抓到或缺 R 行 → FAIL

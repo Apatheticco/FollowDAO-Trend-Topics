@@ -18,6 +18,7 @@ export SHADOW_RETIRE="$(mktemp)" ASKS="$(mktemp)"   # 12-01:retro.py day 会维�
 # 11-10:「建题前须有本轮 B0」这道检查读的是生产 b0-latest.json 的新旧——轮外跑回归、B0 超 2 小时时,凡是走 topic.py create 的旧用例
 #   全被它先拦下(11-10 12:30 实测 12 条假失败)。回归里统一关掉;这道检查自己的用例(q1107)用 env -u 单独打开。
 export TS_NO_B0CHECK=1
+unset CHECKLIST_NO_ORDER   # 12-01:Evose close 带 CHECKLIST_NO_ORDER=1 跑 verify(内含本回归)——不清掉,收尾顺序锁的用例在沙箱里测不到锁
 # 11-15:meme 闸用例里的 SHROOM 是真实小币,依赖交易所实时上架状态;它下架后 5 条用例同时变红(不是规则退化)。
 # 用例里的真实代币一律钉在 tests/token-exist-pinned.json,单条用例自带 TOKEN_EXISTS_JSON 的照旧用自己的
 export TOKEN_EXISTS_JSON="${TOKEN_EXISTS_JSON:-$D/tests/token-exist-pinned.json}"
@@ -287,6 +288,16 @@ for c in "sampnote.txt:0" "ok.txt:0" "noled.txt:1" "missid.txt:1" "note0.txt:1" 
   ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" "$D/review-verify.sh" "$T0" "$TR/$f" >/dev/null 2>&1; got=$?
   [ "$got" = "$want" ] || { echo "❌ review-verify[$f]: 期望 exit $want 得到 $got"; fail=$((fail+1)); }
 done
+# 12-01(发布 2026-12-01a):Evose 复审员挑战行开头写【严重】/【一般】(REVIEW_TAG_MODE=evose 认它);检索源 Exa/Tavily 计入抽检
+printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置有误|【一般】自检：Exa 10:01 回答原句A\n11002|处置OK|自检：Tavily 10:02 原文B\n' > "$TR/evtag.txt"
+printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置有误|自检：【严重】Exa 10:01 回答原句A\n11002|处置OK|自检：Tavily 10:02 原文B\n' > "$TR/evtag2.txt"
+printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置有误|伪诱因 自检：Exa 10:01 回答原句A\n11002|处置OK|自检：Tavily 10:02 原文B\n' > "$TR/evtagmiss.txt"
+printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置OK|自检：Exa 10:01 回答原句A\n11002|处置OK|自检：Tavily 10:02 原文B\n' > "$TR/exasrc.txt"
+for c in "evose:evtag.txt:0" "evose:evtag2.txt:0" "evose:evtagmiss.txt:1" "evose:tagok.txt:1" ":evtag.txt:1" ":exasrc.txt:0"; do
+  m="${c%%:*}"; r="${c#*:}"; f="${r%%:*}"; want="${r##*:}"; n=$((n+1))
+  REVIEW_TAG_MODE="$m" ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/$f" >/dev/null 2>&1; got=$?
+  [ "$got" = "$want" ] || { echo "❌ review-verify[tag=${m:-本机} $f]: 期望 exit $want 得到 $got"; fail=$((fail+1)); }
+done
 # Q24(11-28 用户定):「自检:」须带检索源名+时刻,否则不计数;REVIEW_TOOL_USES 少于 4+⌈抽样/2⌉ 拒;埋雷回放漏判已知判错拒
 printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置OK|自检:原句A\n11002|处置OK|自检:原句B\n' > "$TR/q24nosrc.txt"
 n=$((n+1)); ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/q24nosrc.txt" >/dev/null 2>&1 && { echo "❌ review-verify(Q24): 自检无检索源/时刻应不计数而 FAIL"; fail=$((fail+1)); }
@@ -327,19 +338,19 @@ n=$((n+1)); : > "$TR/empty.tsv"; rm -f "$TR/reports/review-$((T0+5)).md"
 ACTIONS="$TR/empty.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" "$D/review-verify.sh" "$((T0+5))" "$TR/ok.txt" >/dev/null 2>&1 \
   && [ -f "$TR/reports/review-$((T0+5)).md" ] || { echo "❌ review-verify[干轮归档]: 0 写操作 PASS 也应 cp 到 REPORTS_DIR/review-<run_ts>.md"; fail=$((fail+1)); }
 # audit1119:零挑战警戒落脚本——此前已连续 ≥2 份复审零「处置有误」,本轮抽样要求从 30% 升到 50%;有一份「处置有误」即恢复 30%
-n=$((n+1)); ZR="$TR/zs"; mkdir -p "$ZR/rep"; TZ=1788700000000
-for i in 0 1 2 3 4 5 6 7 8 9; do printf '%s\tcull\t2100%s\t灌水-KOL观点\tz\t-\n' "$TZ" "$i"; done > "$ZR/a.tsv"
+n=$((n+1)); ZR="$TR/zs"; mkdir -p "$ZR/rep"; ZTS=1788700000000   # 12-01:变量原名 TZ——环境里已导出 TZ(Evose 沙箱 evose-round 带 TZ=Asia/Shanghai)时会把后续用例的时区改成非法值(=UTC),cross_day_dup 等按北京时间的用例随之失败
+for i in 0 1 2 3 4 5 6 7 8 9; do printf '%s\tcull\t2100%s\t灌水-KOL观点\tz\t-\n' "$ZTS" "$i"; done > "$ZR/a.tsv"
 { printf 'LEDGER=10|0|'; for i in 0 1 2 3 4 5 6 7 8 9; do printf '2100%s,' "$i"; done; printf '\nAUDITED=10\nSAMPLED=21000,21001,21002,21003\n'
   for i in 0 1 2 3 4 5 6 7 8 9; do printf '2100%s|处置OK|自检:长桥 10:04 原句\n' "$i"; done; } > "$ZR/r.txt"
 printf 'x|处置OK|y\n' > "$ZR/rep/review-1.md"; printf 'x|处置OK|y\n' > "$ZR/rep/review-2.md"
-o=$(ACTIONS="$ZR/a.tsv" RVLOG="$ZR/log.tsv" REPORTS_DIR="$ZR/rep" CHECKLOG=/dev/null "$D/review-verify.sh" "$TZ" "$ZR/r.txt" 2>&1); g=$?
+o=$(ACTIONS="$ZR/a.tsv" RVLOG="$ZR/log.tsv" REPORTS_DIR="$ZR/rep" CHECKLOG=/dev/null "$D/review-verify.sh" "$ZTS" "$ZR/r.txt" 2>&1); g=$?
 { [ "$g" = 1 ] && echo "$o" | grep -q '升至 50%'; } || { echo "❌ review-verify[零挑战升抽样]: 连续 2 份零挑战后抽 4/10 应 FAIL 并提示升至 50%"; fail=$((fail+1)); }
-sleep 1; printf 'x|处置有误|y\n' > "$ZR/rep/review-3.md"; rm -f "$ZR/rep/review-$TZ.md"
-ACTIONS="$ZR/a.tsv" RVLOG="$ZR/log.tsv" REPORTS_DIR="$ZR/rep" CHECKLOG=/dev/null "$D/review-verify.sh" "$TZ" "$ZR/r.txt" >/dev/null 2>&1 \
+sleep 1; printf 'x|处置有误|y\n' > "$ZR/rep/review-3.md"; rm -f "$ZR/rep/review-$ZTS.md"
+ACTIONS="$ZR/a.tsv" RVLOG="$ZR/log.tsv" REPORTS_DIR="$ZR/rep" CHECKLOG=/dev/null "$D/review-verify.sh" "$ZTS" "$ZR/r.txt" >/dev/null 2>&1 \
   || { echo "❌ review-verify[零挑战升抽样·对照]: 最近一份有「处置有误」,抽 4/10(≥30%)应 PASS"; fail=$((fail+1)); }
 # retro1119:补审重写复审文件后首审的「处置有误」丢失(11-19 17:38 3876)——台账「复审员挑战」note 落在该份复审 run_ts 之后也算挑战,不升 50%
 n=$((n+1)); ZR2="$TR/zs2"; mkdir -p "$ZR2/rep"; TZ2=1788800000000
-cp "$ZR/r.txt" "$ZR2/r.txt"; sed "s/^$TZ/$TZ2/" "$ZR/a.tsv" > "$ZR2/a.tsv"
+cp "$ZR/r.txt" "$ZR2/r.txt"; sed "s/^$ZTS/$TZ2/" "$ZR/a.tsv" > "$ZR2/a.tsv"
 printf 'x|处置OK|y\n' > "$ZR2/rep/review-1788600000000.md"; printf 'x|处置OK|y\n' > "$ZR2/rep/review-1788700000000.md"
 printf '1788700000500\tnote\t3876\t复审员挑战\t成立:撤因码不对\t-\n' >> "$ZR2/a.tsv"
 ACTIONS="$ZR2/a.tsv" RVLOG="$ZR2/log.tsv" REPORTS_DIR="$ZR2/rep" CHECKLOG=/dev/null "$D/review-verify.sh" "$TZ2" "$ZR2/r.txt" >/dev/null 2>&1 \
@@ -1811,6 +1822,12 @@ assert not T.cross_day_dup('重复-同标的','与13427',{'id':1,'title':'AGT报
 p2={'id':10000004075,'title':'RKLB盘前涨5.6%','created_at':'2026-11-27 17:31:00'}
 assert not T.cross_day_dup('重复-同标的','被10000004092覆盖',p2,{10000004092:{'status':0,'title':'RKLB收涨8.2%','created_at':'2026-11-28 05:30:00'}}.get)
 assert T.cross_day_dup('重复-同标的','被10000004093覆盖',{'id':9,'title':'X涨5%','created_at':'2026-11-27 07:00:00'},{10000004093:{'status':0,'title':'X涨6%','created_at':'2026-11-27 09:00:00'}}.get)
+# 12-02:11-12 承接规则——备注写「承接」且留存题(承接题)晚于本题建,跨 UTC 零点也不拦;承接题若早于本题(写反了)照拦
+old_t={'id':10000004140,'title':'SOXX涨5.3%','created_at':'2026-12-02 03:36:00'}
+new_g={10000004155:{'status':0,'title':'SOXX涨5%','created_at':'2026-12-02 09:55:00'}}.get
+assert not T.cross_day_dup('重复-同标的','承接:已由 10000004155 承接',old_t,new_g)
+assert T.cross_day_dup('重复-同标的','已由 10000004155 覆盖',old_t,new_g)
+assert T.cross_day_dup('重复-同标的','承接:已由 10000004155 承接',{'id':1,'title':'SOXX涨5%','created_at':'2026-12-03 09:00:00'},new_g)
 EOF
 
 # ── v3.7.12 10-22:coverage 前收在 Yahoo 缺当日 K 线时不得取到前天 ──────────────
@@ -2206,11 +2223,27 @@ print(bool(t.close_too_early('央行研究稳市工具，沪深300报4013点','1
       bool(t.close_too_early('苹果财报超预期，AAPL收涨3%','非当日收盘',['AAPL'],T(2026,11,2,15,0,0))))")
 n=$((n+1)); [ "$_ce" = "True False True False True False" ] || { echo "❌ topic.py(retro1102b): 收盘前写收盘应拦、收盘后/例外放行,得 $_ce"; fail=$((fail+1)); }
 n=$((n+1)); grep -q '改数字-回落' "$D/log-action.sh" || { echo "❌ log-action.sh(retro1102b): 枚举缺 改数字-回落"; fail=$((fail+1)); }
+# retro1202(用户 12-02 批):收盘后读到的延迟价不得写「收涨/收跌」——10000004165 沐曦 15:02 读到 14:47 时间戳的价
+_cq=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,calendar;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+T=lambda *a:calendar.timegm(a)
+ti='A股算力芯片股收涨，燧原科技涨20%、沐曦涨8.9%'
+print(bool(t.close_quote_stale(ti,'长桥 688802.SH 时间戳 14:47',['688802.SH'],T(2026,12,2,7,2,0))),
+      bool(t.close_quote_stale(ti,'长桥 688802.SH 15:02 读',['688802.SH'],T(2026,12,2,7,2,0))),
+      bool(t.close_quote_stale(ti,'长桥 688802.SH 时间戳 15:00',['688802.SH'],T(2026,12,2,7,5,0))),
+      bool(t.close_quote_stale(ti,'x',['688802.SH'],T(2026,12,2,9,40,0))),
+      bool(t.close_quote_stale('蔚来公布三季报，09866.HK收跌8.5%','长桥 9866.HK 收盘 20.46(时间戳 16:08:09)',['09866.HK'],T(2026,12,2,9,15,0))),
+      bool(t.close_quote_stale('蔚来公布三季报，09866.HK收跌8.5%','长桥 时间戳 15:52',['09866.HK'],T(2026,12,2,8,5,0))),
+      bool(t.close_quote_stale(ti,'时间戳 14:47 非当日收盘',['688802.SH'],T(2026,12,2,7,2,0))),
+      bool(t.close_quote_stale('苹果财报超预期，AAPL收涨3%','x',['AAPL'],T(2026,12,2,21,30,0))))")
+n=$((n+1)); [ "$_cq" = "True True False False False True False False" ] || { echo "❌ topic.py(retro1202): 收盘后 90 分钟内写收涨须带不早于收盘的报价时间戳,得 $_cq"; fail=$((fail+1)); }
+n=$((n+1)); grep -q "close_quote_stale(a.title" "$D/topic.py" && grep -q "close_quote_stale(new_title" "$D/topic.py" || { echo "❌ topic.py(retro1202): create/update 都要调 close_quote_stale"; fail=$((fail+1)); }
 # retro1114b:b0-fetch 翻页上限由 21 页提到可配(默认60),存量全审 09-01 起 3184 条曾只拉到 2100
 n=$((n+1)); grep -q "MAX_PAGES=int(os.environ.get('B0_MAX_PAGES','60'))" "$D/b0-fetch.py" && ! grep -q "pages>20" "$D/b0-fetch.py" || { echo "❌ b0-fetch(retro1114b): 翻页上限仍是 21 页"; fail=$((fail+1)); }
 # 11-14 Q19 第一步:复审员手册与判据卡须带宏观资产例外与美股期货线(漏了复审员会误判)
 _RA="$(dirname "$D")/skills/create-trending-topic/references"; [ -d "$_RA" ] || _RA="$HOME/Desktop/FollowDAO-Trend-Topics/skills/create-trending-topic/references"
-n=$((n+1)); grep -q 'TF_MACRO' "$_RA/review-agent.md" && grep -q 'ES/YM' "$_RA/review-agent.md" && grep -q '宏观资产不受这条个股门槛' "$_RA/cards.md" && grep -q '美股期货同现货线' "$_RA/cards.md" || { echo "❌ review-agent/cards(Q19-1114): 缺宏观资产例外或期货线"; fail=$((fail+1)); }
+# 12-01:cards.md 不进 Evose 包(判据卡本机试跑,card.py 也不进)——沙箱里没有 cards.md 只核 review-agent.md 那半
+n=$((n+1)); grep -q 'TF_MACRO' "$_RA/review-agent.md" && grep -q 'ES/YM' "$_RA/review-agent.md" && { [ ! -f "$_RA/cards.md" ] || { grep -q '宏观资产不受这条个股门槛' "$_RA/cards.md" && grep -q '美股期货同现货线' "$_RA/cards.md"; }; } || { echo "❌ review-agent/cards(Q19-1114): 缺宏观资产例外或期货线"; fail=$((fail+1)); }
 # retro1114c:稳定币撤题不走 meme 四查;有事件诱因后并列第二标的给 WARN
 n=$((n+1)); python3 -c "
 import sys,importlib.util as u;sys.path.insert(0,'$D')
@@ -2660,6 +2693,8 @@ retro.check_inventory = lambda: {"kw_count", "zero_chk"}
 print("\n".join(retro.shadow_cycle()))' 2>&1)
 n=$((n+1)); { echo "$_sh3" | grep -q 'zero_chk:影子期满 0 命中 → 已开「要你定」Q' && grep -q $'\t待删问\tzero_chk\tQ' "$_SH/s3.tsv" && grep -q '删除检查 zero_chk' "$_SH/asks.tsv"; } || { echo "❌ retro.shadow_cycle(学习回路2): 影子期满 0 命中应开问默认删除并记「待删问」,得: $_sh3"; fail=$((fail+1)); }
 rm -rf "$_SH"
+# 12-01 起 eval-build.py 不进 Evose 包(本机题库回放):沙箱里没有这个脚本就整段跳过、不计数
+if [ -f "$D/eval-build.py" ]; then
 # 12-01 学习回路第 1、3 条:盲审题库 eval-build.py——盲审答案配题面(带背景)、复审推翻的处置(恢复→留/我建被挑战后撤→撤);记分解析;判据卡默认静默
 _EB="$(mktemp -d)"; mkdir -p "$_EB/blind" "$_EB/base"; touch "$_EB/base/run.py" "$_EB/base/grade.py" "$_EB/base/prompt.md"
 printf '%s' '{"week":"2026-W90","items":[{"n":1,"id":"801","domain":"crypto","title":"甲涨60%","keywords":"AAA","created_at":"2026-11-01 10:00:00","prod":"留","context":""},{"n":2,"id":"802","domain":"crypto","title":"乙上线","keywords":"BBB","created_at":"2026-11-01 11:00:00","prod":"撤","context":"附:同期已有同标的同切面的题,本条与之重复"},{"n":3,"id":"803","domain":"crypto","title":"丙","keywords":"CCC","created_at":"2026-11-01 12:00:00","prod":"留","context":""}]}' > "$_EB/blind/2026-W90.json"
@@ -2676,6 +2711,9 @@ n=$((n+1)); { echo "$_ebr" | grep -q '均衡 75.0%' && grep -q $'\t盲审\tbasel
 _cq=$(cd "$D" && CARD_USAGE="$_EB/cu.tsv" CARD_SEEN="$_EB/cs.json" CARDS="$G/references/cards.md" env -u CARD_QUIET -u CARD_PRINT python3 -c 'import card; card.emit(["时效"], trigger="t")' 2>&1)
 n=$((n+1)); { [ -z "$_cq" ] && grep -q $'\t时效\tt\t静默\t' "$_EB/cu.tsv"; } || { echo "❌ card(学习回路3): 默认应不打印、记「静默」,得: $_cq"; fail=$((fail+1)); }
 rm -rf "$_EB"
+fi
+# 12-01 起 digest.py 不进 Evose 包(影子试跑中):沙箱里没有这个脚本就整段跳过、不计数
+if [ -f "$D/digest.py" ]; then
 # 11-30 review 第 4 项 digest.py:新闻一条一行(开头 80 字+正文另提代码、去重、按时窗)、价格缺项标出、影子对照四分类
 _DG="$(mktemp -d)"; _NOW=1796100000000
 python3 - "$_DG" "$_NOW" <<'DGEOF'
@@ -2712,6 +2750,7 @@ DGEOF
 _dgm=$(cd "$D" && DIGEST_DUMP="$_DG/dump.json" DIGEST_MEDIA_JSON="$_DG/lm.json" DIGEST_NO_QUERY=1 DIGEST_BN_JSON="$_DG/bn.json" COVERAGE_QUOTES="$_DG/q.json" B0JSON="$_DG/b0.json" DIGEST_DIR="$_DG/out2" DIGEST_NOW_MS=$_NOW python3 digest.py news --hours 4 2>&1)
 n=$((n+1)); { echo "$_dgm" | grep -q '\[媒·theblockbeats.info\] 韩国KOSPI指数收涨1.2%' && [ "$(echo "$_dgm" | grep -c 'Bitcoin ETF outflows')" = 1 ] && echo "$_dgm" | grep -q '最新快讯 2;最新快讯覆盖 .*→.*(接口一次上限 50 条'; } || { echo "❌ digest[最新快讯]: 按时间补的快讯没进摘要/没去重/没打覆盖时段: $(echo "$_dgm" | head -3)"; fail=$((fail+1)); }
 rm -rf "$_DG"
+fi
 echo '[]' > "$_A/tb0.json"
 _tpa(){ CONSOLE_FAKE="$_A/c.json" ACTIONS="$_A/ta.tsv" SNAPSHOTS="$_A/ts.tsv" REJ="$_A/tr.tsv" REJ_OK="$_A/tok.tsv" UNLOGGED="$_A/tu.tsv" B0JSON="$_A/tb0.json" CHECK_HITS="$_A/kh.tsv" DS_CLASH="$_A/clash.tsv" TS_NO_B0CHECK=1 TOPIC_NO_DOWNSTREAM=1 python3 "$D/topic.py" "$@" 2>&1; }
 _tpa create --domain tradfi --title 'Neutron首飞推迟至2027年，RKLB收跌7.8%' --keywords 'RKLB,Rocket Lab' --rc 有诱因-多源 --note '回归:撞名表应在写看板前拦' --pct 'RKLB=59.18/64.22' >/dev/null
@@ -2922,6 +2961,13 @@ import downstream as d
 print(d.learn_clash({'id':'7','keywords':'HPE,慧与','original_title':'慧与指引上调，HPE盘后涨9%','title':'HPE up 9%'},['HP']))" 2>&1)
 n=$((n+1)); echo "$_dsl" | grep -q '「HPE」→ HP' || { echo "❌ retro1201b[撞名表2字母]: HPE→HP 应自动学进撞名表,得 $_dsl"; fail=$((fail+1)); }
 rm -rf "$_DS2"
+
+# ── retro1201c(每晚复盘):减法②按触发条件数豁免——11-21 前旧行(预告题/状态修正/改数字-定稿)不算靠豁免过 ──
+_RW=$(mktemp -d)
+printf '%s\n' "$(( $(date +%s)*1000 - 86400000 ))	succession_price_leg	豁免	create	1	预告题" "$(( $(date +%s)*1000 - 86400000 ))	succession_price_leg	豁免	update	2	状态修正" "$(( $(date +%s)*1000 - 86400000 ))	succession_price_leg	豁免	update	3	预告题" "$(( $(date +%s)*1000 - 86400000 ))	succession_price_leg	拦	update	4	承接更新" "$(( $(date +%s)*1000 - 86400000 ))	tradfi_floor	豁免	create	5	有诱因-多源" "$(( $(date +%s)*1000 - 86400000 ))	tradfi_floor	豁免	create	6	有诱因-多源" "$(( $(date +%s)*1000 - 86400000 ))	tradfi_floor	拦	create	7	有诱因-多源" > "$_RW/h.tsv"
+_rwo=$(cd "$D" && CHECK_HITS="$_RW/h.tsv" GATE_USAGE="$_RW/g.tsv" GATES="$_RW/nogates" python3 -c 'import retro; print("\n".join(retro.prune(errs={},fixes={})))' 2>&1)
+n=$((n+1)); { ! echo "$_rwo" | grep -q '② succession_price_leg' && echo "$_rwo" | grep -q '② tradfi_floor:拦 1 次、靠豁免过 2 次'; } || { echo "❌ retro1201c[减法②口径]: 非承接更新的豁免不应计入 succession_price_leg,其它检查照算,得: $(echo "$_rwo" | grep '②')"; fail=$((fail+1)); }
+rm -rf "$_RW"
 
 [ "$fail" -eq 0 ] && {
 
