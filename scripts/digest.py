@@ -59,6 +59,22 @@ def mode():
         return '刷新'
 
 
+def window_hours(m, now=None):
+    """v3.7.46(12-03 用户定新排班):首扫 24h、刷新 4h;轻扫=距上一轮收尾(last-refresh 末行)的时长,向上取整,夹在 4–12h
+    ——07:00 轻扫离 23:00 轮 8h,固定 4h 会漏掉 23:00–03:00 的美股后半场。"""
+    if m == '首扫':
+        return 24
+    if m != '轻扫':
+        return 4
+    now = now if now is not None else now_ms()
+    try:
+        last = int(open(os.environ.get('REFRESH_FILE') or os.path.join(D, 'last-refresh.txt'), encoding='utf-8').read().split()[-1])
+    except (OSError, ValueError, IndexError):
+        return 12
+    h = -(-(now - last) // 3600000)
+    return max(4, min(12, int(h)))
+
+
 # ── 新闻 ─────────────────────────────────────────────────────────────
 def clean(text):
     return re.sub(r'\s+', ' ', text or '').strip()
@@ -281,8 +297,8 @@ def board():
 # ── 汇总 ─────────────────────────────────────────────────────────────
 def cmd_all(a):
     m = a[a.index('--mode') + 1] if '--mode' in a else mode()
-    hours = 24 if m == '首扫' else 4
-    nl, raws, nerr = news(hours, fresh=(m == '首扫'))
+    hours = window_hours(m)
+    nl, raws, nerr = news(hours, fresh=(m == '首扫' or hours > 6))
     pl, bad = prices()
     bl = board()
     ts = now_ms()
@@ -304,7 +320,7 @@ def cmd_all(a):
 
 
 def cmd_news(a):
-    hours = float(a[a.index('--hours') + 1]) if '--hours' in a else (24 if mode() == '首扫' else 4)
+    hours = float(a[a.index('--hours') + 1]) if '--hours' in a else window_hours(mode())
     L, _, errs = news(hours, fresh='--fresh' in a)
     print('\n'.join(L))
     return 2 if errs else 0

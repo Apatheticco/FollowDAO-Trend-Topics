@@ -5,14 +5,25 @@ case "$1" in
 start)
   # v2.9.76:模板从 channels.json 生成——通道清单单一事实源,改通道只改 json
   MODE="$2"; CH="$DIR/channels.json"
-  { [ "$MODE" = "首扫" ] || [ "$MODE" = "刷新" ]; } || { echo "用法: checklist.sh start 首扫|刷新"; exit 1; }
+  { [ "$MODE" = "首扫" ] || [ "$MODE" = "刷新" ] || [ "$MODE" = "轻扫" ]; } || { echo "用法: checklist.sh start 首扫|刷新|轻扫"; exit 1; }
   [ -f "$CH" ] || { echo "🚨 无 channels.json——单一事实源缺失,不得开跑"; exit 1; }
+  # v3.7.46(12-03 用户定定时任务试跑):定时轮之间最近只隔 1h45m,上一轮没 verify 就开新轮会覆盖进行中的清单。
+  #   2 小时内开的未归档清单=另一轮在跑 → 拒绝(退出码 3);更早的视作被放弃的残留,提示后覆盖。确需覆盖用 CHECKLIST_FORCE=1。
+  if [ -f "$F" ] && [ -z "${CHECKLIST_FORCE:-}" ]; then
+    _ots=$(head -1 "$F" | grep -oE 'ts=[0-9]+' | cut -d= -f2)
+    _age=$(( ( $(date +%s)000 - ${_ots:-0} ) / 60000 ))
+    if [ -n "$_ots" ] && [ "$_age" -lt 120 ]; then
+      echo "⛔ 另一轮进行中:$(head -1 "$F" | grep -oE 'mode=[^ ]+') 开于 ${_age} 分钟前、尚未 verify——本轮不开跑(确需覆盖 CHECKLIST_FORCE=1)"; exit 3
+    fi
+    [ -n "$_ots" ] && echo "⚠️ 覆盖 ${_age} 分钟前未归档的残留清单($(head -1 "$F" | grep -oE 'mode=[^ ]+'))"
+  fi
   { echo "# mode=$MODE ts=$(date +%s)000 src=channels.json"
     python3 - "$CH" "$MODE" <<'PYEOF'
 import json,sys
 d=json.load(open(sys.argv[1])); mode=sys.argv[2]
 for c in d['channels']:
-    if c['mode']=='both' or c['mode']==mode:
+    # v3.7.46(12-03 用户定新排班):轻扫只取 light=true 的通道,与 mode 字段无关
+    if (c.get('light') if mode=='轻扫' else (c['mode']=='both' or c['mode']==mode)):
         print(c['key']+'\tTODO')
 PYEOF
   } > "$F"
@@ -26,6 +37,7 @@ d=json.load(open(sys.argv[1]))
 print("channels.json %s | 共%d通道" % (d['_meta']['version'], len(d['channels'])))
 for c in d['channels']:
     tag='[首扫]' if c['mode']=='首扫' else '[both]'
+    if c.get('light'): tag+='[轻扫]'
     print("  %s %s: %s" % (tag, c['key'], c['call']))
     if c.get('guard'): print("         ⚠️ "+c['guard'])
     if c.get('fallback'): print("         🛟 "+c['fallback'])
@@ -79,5 +91,20 @@ verify)
   cat "$F" >> "$LOG"; echo "---" >> "$LOG"; rm -f "$F"
   echo "✅ 清单齐备,已归档 $LOG";;
 show) cat "$F" 2>/dev/null || echo "(无进行中清单)";;
-*) echo "用法: checklist.sh start 首扫|刷新 | channels | mark <通道关键字> '✅(计数)/❌兜底/⚠️半盲' | verify | show";;
+mode)
+  # v3.7.46(12-03 用户定):07:00 轻扫跨了天,不能再拿 last-refresh 末行判首扫。
+  #   规则=今天(本机 CST)归档里还没有 mode=首扫 的清单 → 首扫,否则刷新;轻扫不算数。定时任务/用户点名「轻扫」时不调本命令。
+  python3 - "$LOG" "${CHECKLIST_TODAY:-$(date +%Y-%m-%d)}" <<'PYEOF'
+import re,sys,time
+log,today=sys.argv[1],sys.argv[2]
+done=False
+try:
+    for l in open(log,encoding='utf-8'):
+        m=re.match(r'# mode=(\S+) ts=(\d+)',l)
+        if m and m.group(1)=='首扫' and time.strftime('%Y-%m-%d',time.localtime(int(m.group(2))/1000))==today: done=True
+except OSError: pass
+print('刷新' if done else '首扫')
+PYEOF
+  ;;
+*) echo "用法: checklist.sh start 首扫|刷新|轻扫 | mode | channels | mark <通道关键字> '✅(计数)/❌兜底/⚠️半盲' | verify | show";;
 esac

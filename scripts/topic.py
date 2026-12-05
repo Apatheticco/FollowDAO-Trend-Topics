@@ -461,6 +461,7 @@ def downstream(ids):
 # ── v3.7.1 盘中题自动挂收盘复查(源 gates 建题核实 ②a:v2.9.46 `2634` 漏挂复查,盘中 +0.8% 收盘抹平没被当晚抓到)
 ASIA_KR_JP_TW = re.compile(r'KOSPI|KOSDAQ|\.KS\b|\.KQ\b|日经|\.T\b|东证|台股|台积电|\.TW\b|韩股|日股|三星|海力士|\.AX\b|澳股|澳交所')   # 10-23 复盘:Zip(ZIP.AX)被挂到次日;澳股 13:00 收盘随 14:40 轮
 ASIA_HK_CN = re.compile(r'恒生|恒指|港股|\.HK\b|A股|沪指|深成|\.SS\b|\.SZ\b|\.SH\b')   # 10-23 复盘:宇树(688836.SH)漏认,长桥写法是 .SH
+HK_ONLY = re.compile(r'恒生|恒指|港股|\.HK\b')   # v3.7.46:港股 16:10 才收,复查挂 17:00 轻扫;A股 15:00 收,随 15:15 轮
 EU = re.compile(r'欧股|\.AS\b|\.PA\b|\.DE\b|\.L\b|\.ST\b|\.SW\b|\.MI\b|\.MC\b|\.CO\b|\.HE\b|\.OL\b|斯托克|DAX|阿姆斯特丹|伦敦')   # 10-23 补北欧/瑞士/意西
 
 
@@ -477,7 +478,8 @@ def us_close_cst(now=None):
 
 
 def review_slot(title, keywords, now=None):
-    """盘中题的收盘复查时点(按排班轮次):韩日台→当日 14:40;港/A→当日 17:30(11-07 用户由 16:30 改);欧股/美股→收盘后的下一个 09:40。"""
+    """盘中题的收盘复查时点(按排班轮次,v3.7.46 12-03 用户定新排班):韩日台澳/A股→当日 15:15;港股→当日 17:00 轻扫;
+    欧股/美股→收盘后的下一个 07:00 轻扫(原 14:40/17:30/09:40)。"""
     import datetime as _dt
     now = now or _dt.datetime.now()
     hay = f'{title} {keywords}'
@@ -485,11 +487,11 @@ def review_slot(title, keywords, now=None):
         h, m = map(int, hm.split(':'))
         return day.replace(hour=h, minute=m, second=0, microsecond=0)
     if ASIA_KR_JP_TW.search(hay):
-        t = at(now, '14:40')
+        t = at(now, '15:15')
     elif ASIA_HK_CN.search(hay):
-        t = at(now, '17:30')
+        t = at(now, '17:00' if HK_ONLY.search(hay) else '15:15')
     else:
-        t = at(now, '09:40')                                  # 美股收盘(冬令时 05:00/夏令时 04:00 CST)、欧股 23:30 收盘 → 下一个 09:40
+        t = at(now, '07:00')                                  # 美股收盘(冬令时 05:00/夏令时 04:00 CST)、欧股 00:30 收盘 → 下一个 07:00 轻扫
         if now >= at(now, us_close_cst(now)) or EU.search(hay):
             t = t + _dt.timedelta(days=1)
     if t <= now:
@@ -1093,6 +1095,33 @@ def _utc_day(ts):
     return time.strftime('%Y-%m-%d', time.gmtime(ts))
 
 
+# 12-05 用户定(周报 W49):美股题的「同一天」按同一美东交易日判。冬令时盘后 21:00–01:00 UTC 横跨 UTC 零点,
+#   同一场 SNOW/CRM 盘后碎片 10000004185/4186 与 4187/4188 被判成两天、撤不掉(12-03 09:47 轮)。
+US_NON_EQ = re.compile(r'原油|布油|美油|WTI|布伦特|黄金|白银|金价|银价|美债|收益率|美元指数|日元|欧元|英镑|汇率|非农|CPI|PCE|比特币|以太坊')
+
+
+def _is_us_equity(t):
+    title = (t or {}).get('title') or ''
+    hay = f"{title} {(t or {}).get('keywords') or ''}"
+    if (t or {}).get('domain') != 'tradfi' or ASIA_KR_JP_TW.search(hay) or ASIA_HK_CN.search(hay) or EU.search(hay) or US_NON_EQ.search(title):
+        return False
+    return bool(re.search(r'(?<![A-Za-z])[A-Z]{1,5}(?![A-Za-z])|美股|标普|纳指|道指|罗素|费城半导体', title))
+
+
+def _us_day(ts):
+    """建题时刻归属的美东交易日:美东时间减 4 小时取日期——美东 20:00–次日 04:00(北京约 09:00–17:00)建的题
+    讲的多是刚收的盘/盘后,算前一交易日;04:00 起盘前算当日。周六周日归周五(节假日不另判)。"""
+    import datetime as _dt
+    try:
+        from zoneinfo import ZoneInfo
+        d = (_dt.datetime.fromtimestamp(ts, ZoneInfo('America/New_York')) - _dt.timedelta(hours=4)).date()
+    except Exception:
+        d = (_dt.datetime.utcfromtimestamp(ts) - _dt.timedelta(hours=9)).date()
+    while d.weekday() >= 5:
+        d -= _dt.timedelta(days=1)
+    return d.isoformat()
+
+
 def cross_day_dup(rc, note, t, getter, gap_h=16):
     """10-21／10-22 复盘(13357 AGT、13358 ARIA 两天被 Evose 以「重复-同标的」撤了两次):备注引用的留存题 13427/13426 是隔天的新一段行情、
     方向相同。过期题处置表:与同一天的题重复才撤;跨交易日同标的、方向一致的两条并存,方向相反撤老题。dup_target 只查留存题在不在线,管不到这种。
@@ -1122,14 +1151,15 @@ def cross_day_dup(rc, note, t, getter, gap_h=16):
         t1 = _ts(o.get('created_at'))
         # 11-28 周报 Q23(用户定):「同一天」按建题时刻的 UTC+0 日期判,取代原「相隔<16小时」近似
         #   (17:30 建盘前题与次日 09:40 定稿相隔 16h10m 被判跨日;10000004075 撤不掉即此)。
-        if t1 is None or _utc_day(t1) == _utc_day(t0) or _dir(o.get('title')) != me:
+        day, lab = (_us_day, '美东交易日') if _is_us_equity(t) else (_utc_day, 'UTC')
+        if t1 is None or day(t1) == day(t0) or _dir(o.get('title')) != me:
             return None
         if 承接 and t1 > t0:
             return None
-        hits.append(f'{i}(UTC {_utc_day(t1)} vs {_utc_day(t0)})')
+        hits.append(f'{i}({lab} {day(t1)} vs {day(t0)})')
     if not hits:
         return None
-    return (f'备注引用的留存题 {"、".join(hits)} 与本题不是同一天(按 UTC+0 日期,Q23)、方向相同——过期题处置表:跨日同标的、方向一致的两条并存,不算重复'
+    return (f'备注引用的留存题 {"、".join(hits)} 与本题不是同一天(美股按美东交易日、其余按 UTC+0 日期,Q23/12-05)、方向相同——过期题处置表:跨日同标的、方向一致的两条并存,不算重复'
             f'(10-21／10-22 13357、13358 两次误撤)。本题确有错就按真因换码(事实错误-数字/反转错向/归因-借源造因),否则留着')
 
 

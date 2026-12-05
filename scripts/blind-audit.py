@@ -84,6 +84,9 @@ def cmd_sample(a):
     mct = my_culls(with_title=True)
     mc = {k: v[0] for k, v in mct.items()}
     cull = [t for t in tp if t['status'] == 3 and str(t['id']) in mc]   # v3.7.18 只抽我撤的,后台隐藏的不算我的判断
+    # 12-05 用户定(「按你的建议改」):重复/反转/事实错误撤的题光看题面判不了,原先附背景——但只有撤题带附注,
+    #   见附注即知答案(W44–W49 每周 1–4 道),盲审不盲。改为这几类不入样。
+    cull = [t for t in cull if not context_of(mc[str(t['id'])])]
     rnd.shuffle(keep)
     rnd.shuffle(cull)
     half = n // 2

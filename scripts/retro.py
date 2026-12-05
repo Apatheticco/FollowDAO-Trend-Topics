@@ -619,6 +619,15 @@ def zero_hit_checks(days=30, now=None):
     return sorted(n for n in check_inventory() if n not in live)
 
 
+def user_pinned():
+    """12-05 用户「按你的建议」:用户亲定的门槛不参与自动影子(零拦截多半是大家都照做)。清单在 user-pinned-checks.tsv。"""
+    try:
+        f = _p('USER_PINNED', 'user-pinned-checks.tsv')   # _tsv 只收数字开头的行,这里自己读
+        return {l.split('\t')[0].strip() for l in open(f, encoding='utf-8') if l.strip() and not l.startswith('#')}
+    except Exception:
+        return set()
+
+
 def shadow_cycle(now=None):
     """12-01 学习回路 review 第 2 条(用户「按你的建议都做」):减法默认值翻过来——
     零拦截满 30 天的检查自动进影子期(只提示不拦,topic.py block 读 shadow-retire.tsv);影子满 SHADOW_DAYS 天:
@@ -627,7 +636,15 @@ def shadow_cycle(now=None):
     st = shadow_state()
     L = ['## 影子退役(零拦截满 30 天 → 只提示不拦 14 天 → 0 命中默认删)']
     z = zero_hit_checks(now=now)
-    new = [n for n in (z or []) if n not in st]
+    pin = user_pinned()
+    back = [n for n, (act, _, _) in st.items() if act == '影子' and n in pin]
+    if back:
+        with open(_shadow_path(), 'a', encoding='utf-8') as f:
+            for n in back:
+                f.write(f'{int(now * 1000)}\t恢复\t{n}\t用户亲定门槛不参与自动影子(12-05)\n')
+                st[n] = ('恢复', int(now * 1000), '')
+        L.append(f'- 用户亲定门槛恢复拦截 {len(back)} 个:{"、".join(sorted(back))}')
+    new = [n for n in (z or []) if n not in st and n not in pin]
     if new:
         with open(_shadow_path(), 'a', encoding='utf-8') as f:
             for n in new:

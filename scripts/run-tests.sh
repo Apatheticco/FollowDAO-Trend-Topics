@@ -1510,10 +1510,10 @@ printf '%s' '[{"symbol":"ZEREBROUSDT","priceChangePercent":"45","quoteVolume":"1
 _cv2=$(COVERAGE_NOW_MS=1792500600000 B0JSON="$_Q/b0.json" COVERAGE_QUOTES="$_Q/q.json" COVERAGE_BN="$_Q/bn2.json" ACTIONS="$_Q/ca.tsv" CHANNELS="$_Q/ch.json" COVERAGE_LOG="$_Q/cv2.log" python3 "$D/coverage.py")
 n=$((n+1)); echo "$_cv2" | grep -q '🚨 币 ZEREBRO' && ! echo "$_cv2" | grep -q '币 EPIC' && echo "$_cv2" | grep -q '⏸ 冻结合约不算过线.*EPIC(-33.7% 已 159 分钟没更新)' || { echo "❌ coverage(10-21): 冻结合约 EPIC 不该算过线、应单列 ⏸,新鲜的 ZEREBRO 照算: $(echo "$_cv2" | grep -E 'EPIC|ZEREBRO|COVERAGE')"; fail=$((fail+1)); }
 n=$((n+1)); [ "$(cd "$D" && python3 -c 'import pct;print(pct.stale_min({"closeTime":1792491060000},1792500600000), pct.stale_min({"closeTime":1792500000000},1792500600000), pct.stale_min({},1792500600000))')" = "159 None None" ] || { echo "❌ pct.stale_min(10-21): 应 159 / None(10 分钟内新鲜) / None(没有 closeTime)"; fail=$((fail+1)); }
-# ③ 盘中题自动挂复查时点:韩股当日 14:40;美股晚间→次日 09:40;美股凌晨(未收盘)→当日 09:40;欧股→次日 09:40
+# ③ 盘中题自动挂复查时点(v3.7.46 新排班):韩股当日 15:15;美股晚间→次日 07:00;美股凌晨(未收盘)→当日 07:00;欧股→次日 07:00
 _rv=$(cd "$D" && python3 -c 'import datetime as d,topic
 for t,k,n in [("KOSPI盘中跌7.8%","KOSPI",d.datetime(2026,10,15,9,45)),("BAC盘中跌8.1%","BAC",d.datetime(2026,10,14,22,16)),("X盘中涨5%","X",d.datetime(2026,10,15,1,30)),("ASML盘中涨2.8%","ASML,阿斯麦",d.datetime(2026,10,14,16,10))]: print(topic.review_slot(t,k,n).strftime("%d-%H:%M"))')
-n=$((n+1)); [ "$(echo $_rv)" = "15-14:40 15-09:40 15-09:40 15-09:40" ] || { echo "❌ topic.review_slot(v3.7.1): 得 $(echo $_rv)"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(echo $_rv)" = "15-15:15 15-07:00 15-07:00 15-07:00" ] || { echo "❌ topic.review_slot(v3.7.1): 得 $(echo $_rv)"; fail=$((fail+1)); }
 # ④ gate.sh 查询计数落盘
 GATE_USAGE="$_Q/gu.tsv" "$D/gate.sh" 时段 >/dev/null 2>&1
 n=$((n+1)); grep -q $'\tgate\t时段$' "$_Q/gu.tsv" 2>/dev/null || { echo "❌ gate.sh(v3.7.1): 查闸应记一行 gate-usage"; fail=$((fail+1)); }
@@ -1530,17 +1530,17 @@ _as=$(_ak sync)
 n=$((n+1)); echo "$_as" | grep -q 'Q1 .*按你的回复「做」' && echo "$_as" | grep -q 'Q2 .*到期没回,按默认「按默认撤」' && echo "$_as" | grep -q '张三.*非群主' \
   || { echo "❌ ask.py(v3.7.1): 群主回复算答复、到期按默认、非群主只作参考: $_as"; fail=$((fail+1)); }
 printf '%s' "[{\"id\":1,\"domain\":\"crypto\",\"status\":0,\"title\":\"甲\"},{\"id\":2,\"domain\":\"crypto\",\"status\":3,\"title\":\"乙\"},{\"id\":3,\"domain\":\"crypto\",\"status\":3,\"title\":\"丙(后台隐藏)\"},{\"id\":4,\"domain\":\"tradfi\",\"status\":3,\"title\":\"丁(系统撤后重写)\"}]" > "$_K/pool.json"
-printf '1\tcull\t2\t重复-同标的\tx\t-\n2\tcull\t4\t事实错误-数字\t『丁原题面跌15%%』判据=数字过时\t-\n' > "$_K/bact.tsv"
+printf '1\tcull\t2\t重复-同标的\tx\t-\n2\tcull\t4\t缺诱因-未达线\t『丁原题面跌15%%』判据=无诱因\t-\n' > "$_K/bact.tsv"
 _bl(){ BLIND_ACTIONS="$_K/bact.tsv" BLIND_DIR="$_K/b" BLIND_AUDIT="$_K/ba.tsv" BLIND_DISAGREE="$_K/bd.tsv" BLIND_B0="$_K/pool.json" ASK_NO_SEND=1 ASK_FAKE_MSGS="$_K/bm.json" python3 "$D/blind-audit.py" "$@" 2>&1; }
 _bl sample --week 2099-W01 >/dev/null
-# v3.7.18:后台隐藏的 3 不进样本;我撤的 2 带「重复」背景
-n=$((n+1)); python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));ids=[x['id'] for x in d['items']];c=[x['context'] for x in d['items'] if x['id']=='2'];assert '3' not in ids and c and '重复' in c[0]" || { echo "❌ blind-audit(v3.7.18): 后台隐藏题不应入样,重复撤题应附背景"; fail=$((fail+1)); }
-# 11-30 用户定:撤题出题用撤题时题面(系统重写后的新题面不算),事实错误-数字附背景
-n=$((n+1)); python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));x=[x for x in d['items'] if x['id']=='4'];assert x and x[0]['title']=='丁原题面跌15%' and '数字' in x[0]['context'], x" || { echo "❌ blind-audit(1130): 撤题应显示撤题时题面并附事实错误背景"; fail=$((fail+1)); }
+# v3.7.18:后台隐藏的 3 不进样本;12-05 用户定:重复/反转/事实错误撤的(2)不入样(附背景会泄露答案),样本里不再有附注
+n=$((n+1)); python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));ids=[x['id'] for x in d['items']];assert '3' not in ids and '2' not in ids and '4' in ids and not any(x['context'] for x in d['items'])" || { echo "❌ blind-audit(1205): 后台隐藏题与重复/事实错误撤题都不应入样,样本不得带附注"; fail=$((fail+1)); }
+# 11-30 用户定:撤题出题用撤题时题面(系统重写后的新题面不算)
+n=$((n+1)); python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));x=[x for x in d['items'] if x['id']=='4'];assert x and x[0]['title']=='丁原题面跌15%', x" || { echo "❌ blind-audit(1130): 撤题应显示撤题时题面"; fail=$((fail+1)); }
 _w=$(python3 -c "import json;d=json.load(open('$_K/b/2099-W01.json'));print([x['n'] for x in d['items'] if x['prod']=='留'][0])")
 echo "[[\"10-15 13:00\",\"群主\",\"盲审 2099-W01 撤 $_w\"]]" > "$_K/bm.json"
 _bs=$(_bl sync)
-n=$((n+1)); echo "$_bs" | grep -q '一致 0/3' && [ "$(wc -l < "$_K/bd.tsv" | tr -d ' ')" = "3" ] || { echo "❌ blind-audit(v3.7.1): 把留判撤、撤没列(=留)应 0/3 且写 3 条不一致(1130 样本池加了第 4 题): $_bs"; fail=$((fail+1)); }
+n=$((n+1)); echo "$_bs" | grep -q '一致 0/2' && [ "$(wc -l < "$_K/bd.tsv" | tr -d ' ')" = "2" ] || { echo "❌ blind-audit(v3.7.1): 把留判撤、撤没列(=留)应 0/2 且写 2 条不一致(12-05 起重复撤题不入样): $_bs"; fail=$((fail+1)); }
 n=$((n+1)); echo "$(_bl sync)" | grep -q '已录过' || { echo "❌ blind-audit(v3.7.1): 同一周重复回复应忽略"; fail=$((fail+1)); }
 rm -rf "$_K"
 
@@ -1828,6 +1828,16 @@ new_g={10000004155:{'status':0,'title':'SOXX涨5%','created_at':'2026-12-02 09:5
 assert not T.cross_day_dup('重复-同标的','承接:已由 10000004155 承接',old_t,new_g)
 assert T.cross_day_dup('重复-同标的','已由 10000004155 覆盖',old_t,new_g)
 assert T.cross_day_dup('重复-同标的','承接:已由 10000004155 承接',{'id':1,'title':'SOXX涨5%','created_at':'2026-12-03 09:00:00'},new_g)
+# us1205(12-05 用户定):美股题按同一美东交易日判——SNOW 盘后碎片 05:24 与 08:01(跨 UTC 零点、同属 12-02 美东)不拦;
+#   09:40 首扫题对前一晚 23:20 盘中题同属前一美东交易日不拦;隔一个美东交易日同向照拦;crypto/大宗仍按 UTC
+snow={'id':10000004185,'domain':'tradfi','title':'SNOW盘后涨7%','created_at':'2026-12-03 05:24:00'}
+assert not T.cross_day_dup('重复-同标的','与10000004187重复',snow,{10000004187:{'status':0,'domain':'tradfi','title':'SNOW盘后涨8%','created_at':'2026-12-03 08:01:00'}}.get)
+am={'id':2,'domain':'tradfi','title':'NBIS收跌11%','created_at':'2026-12-05 09:40:00'}
+assert not T.cross_day_dup('重复-同标的','与14003重复',am,{14003:{'status':0,'domain':'tradfi','title':'NBIS盘中跌9%','created_at':'2026-12-04 23:20:00'}}.get)
+assert T.cross_day_dup('重复-同标的','与14004重复',am,{14004:{'status':0,'domain':'tradfi','title':'NBIS跌8%','created_at':'2026-12-03 23:20:00'}}.get)
+assert T.cross_day_dup('重复-同标的','与14005重复',{'id':14006,'domain':'crypto','title':'ZEC 24小时跌12%','created_at':'2026-12-03 05:24:00'},{14005:{'status':0,'domain':'crypto','title':'ZEC 24小时跌14%','created_at':'2026-12-03 08:01:00'}}.get)
+assert T.cross_day_dup('重复-同标的','与14007重复',{'id':14008,'domain':'tradfi','title':'布伦特跌3%','created_at':'2026-12-03 05:24:00'},{14007:{'status':0,'domain':'tradfi','title':'布伦特跌4%','created_at':'2026-12-03 08:01:00'}}.get)
+assert T._us_day(1796419200) == '2026-12-04'   # 12-05 周六 00:00 CST → 周五
 EOF
 
 # ── v3.7.12 10-22:coverage 前收在 Yahoo 缺当日 K 线时不得取到前天 ──────────────
@@ -1869,10 +1879,11 @@ n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.review_slot(10-23): .AX/.SH/.
 import os,sys,importlib.util,datetime as d; sys.stdout=open(os.devnull,'w')
 s=importlib.util.spec_from_file_location('tp',os.path.expanduser('~/.trend-scout/topic.py')); T=importlib.util.module_from_spec(s); s.loader.exec_module(T)
 f=lambda t,k,n: T.review_slot(t,k,n).strftime('%d-%H:%M')
-assert f('Zip披露美国欺诈事件损失，盘中跌30%','ZIP.AX,Zip Co',d.datetime(2026,10,23,10,1))=='23-14:40'
-assert f('人形机器人股走强，宇树科技盘中涨20%','宇树科技,688836.SH',d.datetime(2026,10,23,14,43))=='23-17:30'          # 11-07 用户定 A/港轮改 17:30
-assert f('沃尔沃汽车盘中跌27%','VOLCAR-B.ST,沃尔沃汽车',d.datetime(2026,10,23,16,36))=='24-09:40'
-assert f('LKQ盘中跌19%','LKQ',d.datetime(2026,10,23,22,9))=='24-09:40'           # 美股不变
+assert f('Zip披露美国欺诈事件损失，盘中跌30%','ZIP.AX,Zip Co',d.datetime(2026,10,23,10,1))=='23-15:15'
+assert f('人形机器人股走强，宇树科技盘中涨20%','宇树科技,688836.SH',d.datetime(2026,10,23,14,43))=='23-15:15'          # v3.7.46:A股随 15:15 轮
+assert f('腾讯盘中涨6%','700.HK,腾讯',d.datetime(2026,10,23,10,5))=='23-17:00'                                  # v3.7.46:港股挂 17:00 轻扫
+assert f('沃尔沃汽车盘中跌27%','VOLCAR-B.ST,沃尔沃汽车',d.datetime(2026,10,23,16,36))=='24-07:00'
+assert f('LKQ盘中跌19%','LKQ',d.datetime(2026,10,23,22,9))=='24-07:00'           # v3.7.46:美股收盘复查挂 07:00 轻扫
 EOF
 
 # ── 10-23 复盘:coverage 前收取错(Yahoo 日线缺中间一天)+ 弃建记录不比方向(AKE)────────
@@ -2692,6 +2703,13 @@ import retro
 retro.check_inventory = lambda: {"kw_count", "zero_chk"}
 print("\n".join(retro.shadow_cycle()))' 2>&1)
 n=$((n+1)); { echo "$_sh3" | grep -q 'zero_chk:影子期满 0 命中 → 已开「要你定」Q' && grep -q $'\t待删问\tzero_chk\tQ' "$_SH/s3.tsv" && grep -q '删除检查 zero_chk' "$_SH/asks.tsv"; } || { echo "❌ retro.shadow_cycle(学习回路2): 影子期满 0 命中应开问默认删除并记「待删问」,得: $_sh3"; fail=$((fail+1)); }
+# pinned1205(12-05 用户「按你的建议」):用户亲定门槛零拦截也不进影子;已在影子的自动恢复
+printf 'pin_chk\t用户定\n' > "$_SH/pin.tsv"; printf '%s\t影子\tpin_chk\tx\n' "$_now2" > "$_SH/s4.tsv"
+_sh4=$(cd "$D" && CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s4.tsv" USER_PINNED="$_SH/pin.tsv" ASKS="$_SH/asks.tsv" python3 -c '
+import retro
+retro.check_inventory = lambda: {"kw_count", "zero_chk", "pin_chk"}
+print("\n".join(retro.shadow_cycle()))' 2>&1)
+n=$((n+1)); { echo "$_sh4" | grep -q '用户亲定门槛恢复拦截 1 个:pin_chk' && echo "$_sh4" | grep -q '新进影子期 1 个:zero_chk' && [ "$(tail -1 "$_SH/s4.tsv" | cut -f2,3)" != "$(printf '影子\tpin_chk')" ] && grep -q $'\t恢复\tpin_chk\t' "$_SH/s4.tsv"; } || { echo "❌ pinned1205: 用户亲定门槛应恢复且不再进影子,得: $_sh4"; fail=$((fail+1)); }
 rm -rf "$_SH"
 # 12-01 起 eval-build.py 不进 Evose 包(本机题库回放):沙箱里没有这个脚本就整段跳过、不计数
 if [ -f "$D/eval-build.py" ]; then
@@ -2968,6 +2986,46 @@ printf '%s\n' "$(( $(date +%s)*1000 - 86400000 ))	succession_price_leg	豁免	cr
 _rwo=$(cd "$D" && CHECK_HITS="$_RW/h.tsv" GATE_USAGE="$_RW/g.tsv" GATES="$_RW/nogates" python3 -c 'import retro; print("\n".join(retro.prune(errs={},fixes={})))' 2>&1)
 n=$((n+1)); { ! echo "$_rwo" | grep -q '② succession_price_leg' && echo "$_rwo" | grep -q '② tradfi_floor:拦 1 次、靠豁免过 2 次'; } || { echo "❌ retro1201c[减法②口径]: 非承接更新的豁免不应计入 succession_price_leg,其它检查照算,得: $(echo "$_rwo" | grep '②')"; fail=$((fail+1)); }
 rm -rf "$_RW"
+
+# light1203(12-03 用户定新排班 v3.7.46):轻扫只取 light=true 通道、不含推特列表;checklist.sh mode 只认当天 mode=首扫 归档,轻扫不算;digest 轻扫窗口=距上轮 4–12h
+_LT=$(mktemp -d)
+n=$((n+1)); CHECKLIST="$_LT/c.tsv" CHECKLOG="$_LT/l.tsv" "$D/checklist.sh" start 轻扫 >/dev/null 2>&1 \
+  && grep -q '^漏建对账' "$_LT/c.tsv" && grep -q '^B0机审' "$_LT/c.tsv" && ! grep -q '^A1' "$_LT/c.tsv" && ! grep -q '^板块矩阵' "$_LT/c.tsv" && head -1 "$_LT/c.tsv" | grep -q 'mode=轻扫' \
+  || { echo "❌ light1203a: start 轻扫 应只含 light 通道(有 B0机审/漏建对账,无 A1/板块矩阵)"; fail=$((fail+1)); }
+_t0=$(python3 -c "import time;print(int(time.mktime(time.strptime('2026-12-03 07:00','%Y-%m-%d %H:%M')))*1000)")
+printf '# mode=刷新 ts=%s src=x\nB0\t✅(1)\n---\n# mode=轻扫 ts=%s src=x\nB0\t✅(1)\n---\n' "$((_t0-28800000))" "$_t0" > "$_LT/l.tsv"
+_m1=$(CHECKLOG="$_LT/l.tsv" CHECKLIST_TODAY=2026-12-03 "$D/checklist.sh" mode)
+printf '# mode=首扫 ts=%s src=x\nB0\t✅(1)\n---\n' "$((_t0+9600000))" >> "$_LT/l.tsv"
+_m2=$(CHECKLOG="$_LT/l.tsv" CHECKLIST_TODAY=2026-12-03 "$D/checklist.sh" mode)
+n=$((n+1)); [ "$_m1 $_m2" = "首扫 刷新" ] || { echo "❌ light1203b: 当天只有轻扫/昨晚刷新应判首扫、有首扫后判刷新,得 $_m1 $_m2"; fail=$((fail+1)); }
+printf '1000000000000\n' > "$_LT/r.txt"
+_wh=$(cd "$D" && REFRESH_FILE="$_LT/r.txt" python3 -c "
+import digest as g;L=1000000000000;H=3600000
+print(g.window_hours('首扫',L),g.window_hours('刷新',L),g.window_hours('轻扫',L+8*H-60000),g.window_hours('轻扫',L+H),g.window_hours('轻扫',L+30*H))" 2>&1)
+n=$((n+1)); [ "$_wh" = "24 4 8 4 12" ] || { echo "❌ light1203c: digest 窗口应为 24 4 8 4 12,得 $_wh"; fail=$((fail+1)); }
+printf '# mode=首扫 ts=%s src=x\nB0\tTODO\n' "$(( $(date +%s)000 - 1800000 ))" > "$_LT/busy.tsv"
+CHECKLIST="$_LT/busy.tsv" CHECKLOG="$_LT/l.tsv" "$D/checklist.sh" start 轻扫 >/dev/null 2>&1; _b1=$?
+printf '# mode=首扫 ts=%s src=x\nB0\tTODO\n' "$(( $(date +%s)000 - 9000000 ))" > "$_LT/old.tsv"
+CHECKLIST="$_LT/old.tsv" CHECKLOG="$_LT/l.tsv" "$D/checklist.sh" start 轻扫 >/dev/null 2>&1; _b2=$?
+n=$((n+1)); [ "$_b1 $_b2" = "3 0" ] && head -1 "$_LT/busy.tsv" | grep -q 'mode=首扫' && head -1 "$_LT/old.tsv" | grep -q 'mode=轻扫' \
+  || { echo "❌ light1203d: 30 分钟前的未归档清单应拒开跑(3)且不覆盖,150 分钟前的应覆盖(0),得 $_b1 $_b2"; fail=$((fail+1)); }
+rm -rf "$_LT"
+# light1205e(12-05 周报通读):轻扫收尾只写 last-refresh,不写 last-full-refresh;完整轮两份都写(A1 --since 读后者,免得漏「完整轮→轻扫」之间的推)
+_LT=$(mktemp -d); printf '# mode=刷新 ts=1\n# mode=轻扫 ts=2\n' > "$_LT/l.tsv"
+CHECKLIST_FILE="$_LT/none" CHECKLOG="$_LT/l.tsv" REFRESH_FILE="$_LT/r.txt" FULL_REFRESH_FILE="$_LT/f.txt" "$D/log-snapshot.sh" refresh >/dev/null 2>&1
+printf '# mode=首扫 ts=3\n' >> "$_LT/l.tsv"
+CHECKLIST_FILE="$_LT/none" CHECKLOG="$_LT/l.tsv" REFRESH_FILE="$_LT/r.txt" FULL_REFRESH_FILE="$_LT/f.txt" "$D/log-snapshot.sh" refresh >/dev/null 2>&1
+n=$((n+1)); [ "$(wc -l < "$_LT/r.txt" | tr -d ' ') $(wc -l < "$_LT/f.txt" 2>/dev/null | tr -d ' ')" = "2 1" ] && grep -q 'last-full-refresh.txt 末行' "$D/channels.json" \
+  || { echo "❌ light1205e: 轻扫只应写 last-refresh(2 行)、完整轮才写 last-full-refresh(1 行),且 A1 --since 应读 last-full-refresh"; fail=$((fail+1)); }
+rm -rf "$_LT"
+# packet1205(12-05 周报通读):送审包早于复审结果落盘,不得被当成本轮复审产物(群里三轮误报复审不合格)
+_LT=$(mktemp -d); cp -Rp "$D/tests/lark-fixtures" "$_LT/fx"; _M="$_LT/fx/reports/review-20260903-0940-merged.txt"
+_r0=$(python3 "$D/lark-push.py" render 1788399480000 --fixture "$_LT/fx" 2>/dev/null | grep -m1 '· .*复审')
+printf '送审包\n' > "$_LT/fx/reports/review-packet-20260903-0940.md"; printf '送审包\n' > "$_LT/fx/reports/review-20260903-0940.md.packet"
+python3 -c 'import os,sys; t=os.path.getmtime(sys.argv[1])-60; [os.utime(f,(t,t)) for f in sys.argv[2:]]' "$_M" "$_LT/fx/reports/review-packet-20260903-0940.md" "$_LT/fx/reports/review-20260903-0940.md.packet"
+_r1=$(python3 "$D/lark-push.py" render 1788399480000 --fixture "$_LT/fx" 2>/dev/null | grep -m1 '· .*复审')
+n=$((n+1)); [ -n "$_r0" ] && [ "$_r0" = "$_r1" ] || { echo "❌ packet1205: 送审包不应改变复审判定,前「$_r0」后「$_r1」"; fail=$((fail+1)); }
+rm -rf "$_LT"
 
 [ "$fail" -eq 0 ] && {
 

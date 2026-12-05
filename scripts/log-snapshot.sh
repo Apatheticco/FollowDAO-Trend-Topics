@@ -67,6 +67,10 @@ for t in json.load(open(sys.argv[2],encoding="utf-8"))["topics"]:
     fi
     echo "$TS" >> "$REFRESH"
     echo "last-refresh: ${TS} ($(date '+%Y-%m-%d %H:%M:%S'))"
+    # 12-05 周报通读:轻扫不跑推特列表(A1),却也写 last-refresh → 下个完整轮 tw-dump --since 从轻扫算起,漏掉「上个完整轮→轻扫」之间的推。
+    #   完整轮(刚归档清单 mode≠轻扫)另记 last-full-refresh.txt,A1 的 --since 读它。
+    _lm=$(grep -oE '^# mode=[^ ]+' "${CHECKLOG:-$DIR/checklists.log.tsv}" 2>/dev/null | tail -1 | cut -d= -f2)
+    if [ -n "$_lm" ] && [ "$_lm" != "轻扫" ]; then echo "$TS" >> "${FULL_REFRESH_FILE:-$DIR/last-full-refresh.txt}"; echo "last-full-refresh: ${TS}(${_lm})"; fi
     ;;
   *)
     echo "用法: log-snapshot.sh snap|json <file>|refresh" >&2; exit 1

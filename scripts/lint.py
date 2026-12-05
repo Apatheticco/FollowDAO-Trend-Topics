@@ -283,6 +283,10 @@ def lint_title(t, domain='crypto'):
     _pl = [float(x) for x in re.findall(r'[涨跌]\s*(\d+(?:\.\d+)?)%', t)]
     if _sep and _pl and max(_pl) < 0.5:
         out.append(('WARN','价格腿噪声',f'事件句后的涨跌幅最大只有 {max(_pl):g}%,<0.5% 是噪声不是价格反应,还暗示因果——换成过线的实测读数,否则按缺价格腿处置','retro1130'))
+    # retro1203:10000004210『日美财长同意密切协调汇率，日元报160.7』——事件句后只给报价没给涨跌,日元实际 -0.05% 几无反应,
+    #   lint 一条没亮(上面噪声闸只认「涨/跌X%」),复审员按缺价格腿挑出(复审挑战·价格腿修过 2 次仍重犯,换在报价形态上补)
+    if _sep and not _pl and re.search(r'报\s*\d', _rest) and not FORECAST.search(t) and not re.search(r'站上|跌破|突破|新高|新低|创', t):
+        out.append(('WARN','价格腿只有报价','事件句后只写「报X」没有涨跌幅——报价不是价格反应;实测涨跌,过线写进标题,几无反应按缺价格腿处置','retro1203'))
     if FORECAST.search(t): out.append(('INFO','预告题','豁免价格反应腿,禁拿事件前价格充数;同轮 event.sh add 挂承接','v2.9.57/65'))
     if AMOUNT.search(t): out.append(('INFO','量级自洽','写绝对金额前用市值除一次:成交额/市值>20倍、单日资金流/市值>50% 先当自己算错','v2.9.59'))
     return out

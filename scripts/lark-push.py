@@ -310,6 +310,10 @@ class Round:
             return
         groups = {}
         for f in glob.glob(os.path.join(rd, 'review-*')):
+            # 12-05 周报通读:送审包(review-packet-<ts>.md / review-<ts>.md.packet)先于复审结果落盘,
+            #   被当成「本轮最早一组」→ 群里误报复审不合格/未跑(12-03 15:15、12-04 23:00、12-05 09:40 三轮)。送审包不是复审产物。
+            if 'packet' in os.path.basename(f):
+                continue
             base = re.sub(r'-(supp|merged)$', '', os.path.splitext(os.path.basename(f))[0])
             g = groups.setdefault(base, {'files': [], 'mtime': 0})
             g['files'].append(f)

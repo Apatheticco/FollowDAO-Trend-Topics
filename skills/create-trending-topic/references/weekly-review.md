@@ -1,17 +1,18 @@
 # 📈 周复盘 — 效果评估流程
 
-> **触发**：用户说「跑周复盘 / 效果复盘 / 这周效果怎么样」，或**周六**任一轮收尾后、最迟当晚末轮后（09-14 用户由周日改周六）；延后须写原因。
+> **触发**：用户说「跑周复盘 / 效果复盘 / 这周效果怎么样」，或**周六**（09-14 用户由周日改周六）。**无人值守定时轮只备料**（下方 ⓪ ⓪b ① ②c，都不发群）；②④⑤ 四问、存量全审与 ④ 发群留给**周六第一次有人在场的会话，最迟周日**，延后写原因（12-05 用户选 A：定时任务只许 send/abort/ask.py post 发群）。
 > **数据源**：`~/.trend-scout/snapshots.tsv`（每轮 B0 快照）+ `~/.trend-scout/actions.tsv`（我方写操作日志）——两者都由每轮收尾双留档（`gate.sh 开跑铁律`）逐轮积累；API 只给当前态，**没有这两份文件本流程无法运行**。
 
 ## 执行顺序（v3.0.4 机械化——09-04 实证：第 0 层跑了，第 4/5 步整体漏跑，因为只有第 0 层是一条命令）
 
 ```bash
-~/.trend-scout/blind-audit.py sample          # ⓪ 每周盲审抽 20 题（v3.7.1，资格线第①条的数据来源）；12-01 起不整批发群，改由每天 §0 `post --chunk` 发一组（≤4 题）
+~/.trend-scout/blind-audit.py sample          # ⓪ 每周盲审抽 20 题（v3.7.1，资格线第①条的数据来源）；12-01 起不整批发群，改由每天 §0 `post --chunk` 发一组（≤4 题；12-05 起只在有人在场的轮次/会话发，定时轮不发）
 ~/.trend-scout/eval.sh weekly                 # ⓪b 判断层回放（12-01）：跑盲审题库记分（eval-scores.tsv 看曲线），再重建题库收进新答的盲审与复审推翻的题；题库变了把批准命令发给用户（回放工具的保护闸只认用户本人批准）
 ~/.trend-scout/lark-push.py weekly --prepare      # ① 第 0 层机器算数落盘 reports/weekly-<起>_<止>.md
+#   ②c 超大盘名单刷新（v3.7.27）：按实测市值（followin metrics 取 marketCap）复核 ~/.trend-scout/megacap.json 的前 10 名，改名单同时改 as_of；同时按 CoinGecko 市值前 30 刷新 ~/.trend-scout/weights.json 的 major_coins（去掉稳定币/平台币后取前 20，另留 USDT/USDC；改了同时改 major_coins_as_of，v3.7.30）
+#   —— 定时轮做到这里为止（⓪ ⓪b ① ②c 备料）；以下 ② ②b ③ ④ 由有人在场的会话做 ——
 #   ② 人做第 4 步「规则卫生」＋第 5 步「四问梳理＋行数体检」，追加到①的文件（段名逐字：## 规则卫生 / ## ① 过期 / ## ② 矛盾 / ## ③ 被实践推翻 / ## ④ 冗余 / ## 行数体检；末尾「排序建议」或「规则集本周无梳理项」）
 #   ②b 存量全审：全量在线题逐条过闸（gate.sh 存量全审），处置照常 topic.py 落账
-#   ②c 超大盘名单刷新（v3.7.27）：按实测市值（followin metrics 取 marketCap）复核 ~/.trend-scout/megacap.json 的前 10 名，改名单同时改 as_of；同时按 CoinGecko 市值前 30 刷新 ~/.trend-scout/weights.json 的 major_coins（去掉稳定币/平台币后取前 20，另留 USDT/USDC；改了同时改 major_coins_as_of，v3.7.30）
 ~/.trend-scout/weekly-verify.sh "$(ls -t ~/.trend-scout/reports/weekly-*.md | head -1)"   # ③ 门禁自查（只传一个文件；第 2 个参数是天数）
 ~/.trend-scout/lark-push.py weekly                 # ④ 过门禁才发；不重跑 metrics，不覆盖②
 ```
@@ -25,7 +26,7 @@
 3. **指标定义**：
 
 ### 第 0 层：自动化收敛（v3.7.1 —— 资格线＝四条连续 2 周全过，取代 v2.9.70「用户点名/周 → 0」）
-> **数字由 `lark-push.py weekly --prepare` 内跑 `metrics.py 7 --write` 自动算**（只读台账，落 `reports/weekly-<起>_<止>.md`；命令与顺序以上方「执行顺序」为唯一入口）。**周六**任一轮收尾后必跑、最迟当晚末轮后，延后写原因（09-14 用户定；迟到实录沉 LESSONS「11-07 Q16 同步包沉降」）。**规则学习三问（按序）**：① 能不能写成 `tests/*.tsv` 一行用例 → ② 能不能进脚本 → ③ 才进 gates.md；`checklist.sh verify` 每轮跑 `run-tests.sh`，用例跑不过＝规则退化。
+> **数字由 `lark-push.py weekly --prepare` 内跑 `metrics.py 7 --write` 自动算**（只读台账，落 `reports/weekly-<起>_<止>.md`；命令与顺序以上方「执行顺序」为唯一入口）。触发时点见文首「触发」（12-05 起定时轮只备料）。**规则学习三问（按序）**：① 能不能写成 `tests/*.tsv` 一行用例 → ② 能不能进脚本 → ③ 才进 gates.md；`checklist.sh verify` 每轮跑 `run-tests.sh`，用例跑不过＝规则退化。
 > 完全自动化的判据不是"指标好看"，而是**系统不再依赖用户当质量闸**。**资格线（用户 10-15 定，`qualify.py` 算、周报置顶）**：① 盲审一致率 ≥ 阈值（你每周盲审 20 题，暂定 85%，264 题复测出基线后再定；当周没盲审＝✗）② 下游错标 0 ③ 机械类错误 0（上了看板才发现的：纠错-自纠＋看板已写未落账）④ 无「跑挂没消息」——**四条连续 2 周全过**，才有资格把触发从人工切到定时任务。用户点名降为参考。
 | 指标 | 算法 | 读法 |
 |------|------|------|
