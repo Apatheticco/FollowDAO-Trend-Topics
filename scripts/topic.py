@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'))
+           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -288,6 +288,42 @@ def split_hint(domain, pcts):
     return None
 
 
+def _premkt_ref(sym):
+    """前一常规交易日收盘(盘前涨跌的分母)。Yahoo 盘前时段 regularMarketPrice=上一交易日收盘;今天已开过常规盘则取 chartPreviousClose。"""
+    import pct, datetime as _dt
+    from zoneinfo import ZoneInfo
+    m = pct._curl(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=1d')['chart']['result'][0]['meta']
+    et = ZoneInfo('America/New_York')
+    rt = _dt.datetime.fromtimestamp(m.get('regularMarketTime') or 0, et)
+    if rt.date() == _dt.datetime.now(et).date():
+        return float(m['chartPreviousClose'])
+    return float(m['regularMarketPrice'])
+
+
+def premarket_denom(domain, pcts, note='', ref=None):
+    """周报 W49(12-03 20:00 轮 QBTS 标 +18% 实约 +11%、NVDA 标 -6.1% 实 -3.7%):盘前涨跌用了长桥顶层 prev_close
+    (盘前时段它是前前日收盘)。盘前分母＝前一常规交易日收盘(长桥 pre_market.prev_close)。tradfi 标签带「盘前」且有 ticker 时
+    拿 Yahoo 核分母,差 >0.5% 拦;取不到数只提示。确属例外在备注写「豁免盘前分母:<理由>」。返回 (级别, 文字) 或 None。"""
+    if (domain or '') != 'tradfi' or '豁免盘前分母' in (note or ''):
+        return None
+    ref = ref or _premkt_ref
+    for q in pcts or []:
+        lab, _, v = q.partition('=')
+        m = re.search(r'=\s*([\d.]+)\s*/\s*([\d.]+)', q)
+        tk = re.search(r'(?<![A-Za-z])([A-Z]{1,5})(?![A-Za-z])', lab)
+        if '盘前' not in lab or not m or not tk:
+            continue
+        given = float(m.group(2))
+        try:
+            r0 = float(ref(tk.group(1)))
+        except Exception as e:
+            return ('WARN', f'{lab} 盘前分母没核成({type(e).__name__}):确认前收是前一常规交易日收盘(长桥 pre_market.prev_close,不是顶层 prev_close)')
+        if r0 > 0 and abs(given / r0 - 1) > 0.005:
+            return ('FAIL', f'{lab} 盘前分母 {given} ≠ 前一常规交易日收盘 {r0:g}——盘前涨跌用长桥 pre_market.prev_close,'
+                            f'顶层 prev_close 在盘前是前前日收盘(12-03 QBTS/NVDA);确属例外在 --note 写「豁免盘前分母:<理由>」')
+    return None
+
+
 PAIR_QUOTE = re.compile(r'同句[:：]\s*\S{6,}')
 
 
@@ -327,6 +363,11 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
         bad = [m for lv, m in r if lv == 'FAIL']
         if bad:
             block('涨跌幅不符:' + ';'.join(bad), act, tid, rc, check='pct_check')
+        _pm = premarket_denom(domain, pcts, note)
+        if _pm and _pm[0] == 'WARN':
+            print(f'  WARN 盘前分母: {_pm[1]}')
+        elif _pm:
+            block('盘前分母不对:' + _pm[1], act, tid, rc, check='premarket_denom')
 
 
 def uncovered_move(title, pcts, note='', old_title=None):
@@ -658,6 +699,12 @@ def cmd_create(a, c):
     _ca = crypto_amp(a.rc, a.domain, a.title, note_of(a), a.keywords)
     if _ca:
         block(_ca, 'create', '-', a.rc, check='crypto_amp')
+    _nc = near_line_create(a.rc, a.domain, a.title, note_of(a), a.keywords)
+    if _nc:
+        block(_nc, 'create', '-', a.rc, check='near_line_create')
+    _ut = us_ticker_missing(a.domain, a.title, a.keywords, note_of(a))
+    if _ut:
+        block(_ut, 'create', '-', a.rc, check='us_ticker_missing')
     _tf = tradfi_floor(a.domain, a.title, note_of(a), a.keywords)
     if _tf:
         block(_tf, 'create', '-', a.rc, check='tradfi_floor')
@@ -767,6 +814,7 @@ def _current(c, a):
     return t
 
 
+OVN_START = 5   # 隔夜补射程窗口起点(时,本地);lint.py 同名常量同口径
 SCOPE_OK_RC = {'改数字-定稿', '纠错-自纠', 'tag修正', '改样式-命名', '状态修正'}
 
 
@@ -789,9 +837,10 @@ def out_of_scope(t, rc, note, now_ms=None, new_title=None):
             and re.search(r'盘中|收涨|收跌|收盘', new_title) and not re.search(r'盘前|夜盘', new_title)):
         return None
     # 11-07 用户定(Q11=B):早间轮(08:00–12:00)把前晚 22:30 以后建的题纳入射程,与 b0-audit ⓪ 隔夜补射程同口径
+    #   12-05 周报 W49:新排班 07:00 轻扫在 08:00 前,23:00 轮的题到 07:05 已过 8h 却不在窗内 → 窗口起点改 05:00(OVN_START)
     import datetime as _dt
     _n = _dt.datetime.fromtimestamp((now_ms or _now()) / 1000)
-    if 8 <= _n.hour < 12 and ts >= (_n - _dt.timedelta(days=1)).replace(hour=22, minute=30, second=0, microsecond=0).timestamp() * 1000:
+    if OVN_START <= _n.hour < 12 and ts >= (_n - _dt.timedelta(days=1)).replace(hour=22, minute=30, second=0, microsecond=0).timestamp() * 1000:
         return None
     if rc == '承接更新':
         import ledger
@@ -826,6 +875,9 @@ def cmd_update(a, c, status=None, act='update'):
             block(f'{a.id} 是系统建 tradfi 题且还在窗口内:改标题会被系统刷回(10-01/10-09 实测)。'
                   f'内容错→topic.py cull;措辞差→不动;确要改加 --force-system-edit', act, a.id, a.rc, check='system_edit')
         lint_and_pct(new_title, t.get('domain', 'crypto'), getattr(a, 'pct', None), act, a.id, a.rc, note_of(a))
+        _ut = us_ticker_missing(t.get('domain'), new_title, getattr(a, 'keywords', None) or t.get('keywords'), note_of(a))
+        if _ut:
+            block(_ut, act, a.id, a.rc, check='us_ticker_missing')
         if t.get('domain') == 'tradfi':
             _um = uncovered_move(new_title, getattr(a, 'pct', None), note_of(a), old_title=t.get('title'))
             if _um:
@@ -936,6 +988,28 @@ def near_line(rc, domain, note):
         v = abs(float(m.group(1)))
         if line - 3 <= v < line + 3 and '复测' not in (note or ''):
             return f'读数 {m.group(0)} 落在 ±{line:g}% 准入线 3pp 内:先隔几分钟复测一次,备注写「复测:<两次读数>」再撤(gates 闸:过期题 处置表;10-17 EPIC 撤了又恢复)'
+    return None
+
+
+def near_line_create(rc, domain, title, note, kws=''):
+    """周报 W49(14435 FIGHT +51% 贴 50% 线建,十几分钟后回落撤):纯行情建题的幅度刚过线(线上 3pp 内;10% 线及以下 1pp 内)
+    → 备注须写「复测:<两次读数>」,否则拦。只管 纯行情-A定则/meme豁免——有诱因的题不靠幅度过线。"""
+    if rc not in ('纯行情-A定则', 'meme豁免') or '复测' in (note or ''):
+        return None
+    if (domain or '') == 'crypto':
+        import lint as _lt
+        mj = _lt.major_line(title, kws)
+        line = mj[0] if mj else CRYPTO_LINE
+        m = re.search(r'24小时(?:涨|跌)(\d+(?:\.\d+)?)%', title or '')
+    else:
+        line = 10.0
+        m = re.search(r'(?:涨|跌)(\d+(?:\.\d+)?)%', title or '')
+    if not m:
+        return None
+    v, band = float(m.group(1)), (3.0 if line >= 30 else 1.0)
+    if line <= v < line + band:
+        return (f'幅度 {v:g}% 只高出 ±{line:g}% 准入线 {v - line:.1f}pp(贴线 {band:g}pp 内):隔几分钟复测一次,'
+                f'备注写「复测:<两次读数>」再建(14435 FIGHT +51% 建后十几分钟回落撤)')
     return None
 
 
@@ -1098,6 +1172,24 @@ def _utc_day(ts):
 # 12-05 用户定(周报 W49):美股题的「同一天」按同一美东交易日判。冬令时盘后 21:00–01:00 UTC 横跨 UTC 零点,
 #   同一场 SNOW/CRM 盘后碎片 10000004185/4186 与 4187/4188 被判成两天、撤不掉(12-03 09:47 轮)。
 US_NON_EQ = re.compile(r'原油|布油|美油|WTI|布伦特|黄金|白银|金价|银价|美债|收益率|美元指数|日元|欧元|英镑|汇率|非农|CPI|PCE|比特币|以太坊')
+
+
+def us_ticker_missing(domain, title, kws, note=''):
+    """v3.7.53(12-06 用户批 W49 Q8):美股主体只写 ticker——「下游错标·名称撞」修 6 次又犯 4 次(英文名 Bloom/OpenAI 被打成同名代币、
+    冷门中文译名德康医疗/英特格译错)。tradfi 题关键词里有美股 ticker、标题里却一个大写代码都没有 → 拦。
+    亚股/港A/欧股、指数/板块/ETF、大宗宏观不管;确非美股主体在备注写「非美股主体:<理由>」。"""
+    if (domain or '') != 'tradfi' or '非美股主体' in (note or ''):
+        return None
+    t = title or ''
+    ks = [k.strip() for k in re.split(r'[,，]', kws or '') if k.strip()] if isinstance(kws, str) else list(kws or [])
+    hay = t + ' ' + ' '.join(ks)
+    if ASIA_KR_JP_TW.search(hay) or ASIA_HK_CN.search(hay) or EU.search(hay) or TF_INDEX.search(t) or TF_MACRO.search(t) or US_NON_EQ.search(t):
+        return None
+    tk = [k for k in ks if re.fullmatch(r'[A-Z]{1,5}', k)]
+    if not tk or re.search(r'(?<![A-Za-z])[A-Z]{1,5}(?![A-Za-z])', t):
+        return None
+    return (f'美股主体只写 ticker(Q8):关键词有 {"/".join(tk)},标题里却没有代码——主体改写成 {tk[0]};'
+            f'诱因里的第三方用通行中文名或描述。确非美股主体在 --note 写「非美股主体:<理由>」')
 
 
 def _is_us_equity(t):
@@ -1417,6 +1509,43 @@ def tradfi_floor(domain, title, note, kws=None):
             f'改落 log-action.sh note - 留档 "弃建|<标的>|<{floor:g}%…";确需例外 --note 写「低于5%仍建:<理由>」')
 
 
+MEGA_SRC = re.compile(r'诱因已查[:：]\s*[^,，、/;；\s]+\s*[,，、/]\s*[^,，、/;；\s]+')
+
+
+def megacap_cull(rc, t, note):
+    """周报 W49(SPCX 10000004257 等两次按 10% 线撤、把 3% 读成「知情人士」的附带条件,撤前没查诱因):
+    超大盘股有诱因门槛 3%——名单内、标题涨跌 ≥3% 的题以「缺诱因-未达线」撤,备注须写「诱因已查:<源1>,<源2>」(查过两个源都没有诱因)。"""
+    if rc != '缺诱因-未达线' or (t.get('domain') or '') != 'tradfi' or MEGA_SRC.search(note or ''):
+        return None
+    title = t.get('title') or ''
+    if TF_INDEX.search(title) or TF_MACRO.search(title):
+        return None
+    mc = megacap_hit(title, t.get('keywords'))
+    xs = [float(x) for x in re.findall(r'(?:涨|跌)(\d+(?:\.\d+)?)%', title)]
+    _, mfloor, _ = _megacap()
+    if not mc or not xs or max(xs) < mfloor:
+        return None
+    return (f'超大盘股 {mc} 涨跌 {max(xs):g}% ≥ {mfloor:g}%:有实在诱因就该留(门槛 3%,不是 10%;SPCX 10000004257 误撤)——'
+            f'以「缺诱因-未达线」撤须先查两个源确认没有诱因,备注写「诱因已查:<源1>,<源2>」')
+
+
+def cull_title_drift(t, note, b0_path=None):
+    """周报 W49(10000004233、10000004262:系统在撤前刷新了标题,撤因码却按 B0 里的旧标题写):
+    本轮 B0 快照里的标题与看板现标题不同 → 拦,回显新旧标题,按现标题重判后在备注写「按现标题判:<一句>」。"""
+    if '按现标题判' in (note or ''):
+        return None
+    try:
+        tops = json.load(open(b0_path or os.path.join(D, 'b0-latest.json'), encoding='utf-8')).get('topics', [])
+    except Exception:
+        return None
+    seen = next((x.get('title') for x in tops if str(x.get('id')) == str(t.get('id'))), None)
+    cur = t.get('title') or ''
+    if not seen or not cur or seen == cur:
+        return None
+    return (f'撤前标题已被系统改写:B0 里「{seen}」→ 现在「{cur}」——撤因码按现标题重判(10000004233/4262 按旧标题贴码),'
+            f'确认后在 --note 写「按现标题判:<一句>」')
+
+
 SECTOR_WORD = re.compile(r'股|板块|概念|指数|指|类股|集体|普涨|普跌|ETF|费半|纳指|标普|道指|恒指|日经|KOSPI|台股|期货')
 PRICE_CLAUSE = re.compile(r'(?:涨|跌|破|站上|升至|报)[^，]{0,4}\d')
 
@@ -1592,7 +1721,9 @@ def cmd_cull(a, c):
     if _fx:
         hit('meme_rc', '改', 'cull', a.id, a.rc)
         print(_fx)
-    for _nk, _nf in (('near_line', lambda: near_line(a.rc, t.get('domain'), _cn)), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
+    print(f'  现标题:「{t.get("title")}」')   # 周报 W49:撤前回显看板现标题,撤因码按它判
+    for _nk, _nf in (('cull_title_drift', lambda: cull_title_drift(t, _cn)), ('megacap_cull', lambda: megacap_cull(a.rc, t, _cn)),
+                     ('near_line', lambda: near_line(a.rc, t.get('domain'), _cn)), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
                      ('dup_target', lambda: dup_target(a.rc, _cn, a.id, c.get)),
                      ('cross_day_dup', lambda: cross_day_dup(a.rc, _cn, t, c.get))):
         _nl = _nf()

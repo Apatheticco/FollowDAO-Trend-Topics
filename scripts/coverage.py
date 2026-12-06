@@ -99,6 +99,11 @@ def news_events(hours, now=None):
     except Exception as e:
         NEWS_NOTE.append(f'突发库读取失败({str(e)[:80]}),突发对账跳过')
         return []
+    if not os.environ.get('NEWS_ALERT_DB'):   # 回归注入库时不写生产熔断台账(用例直接调 jin10_circuit)
+        try:
+            jin10_circuit(st.get('jin10_last_ts'), now)
+        except Exception as e:
+            NEWS_NOTE.append(f'金十熔断检查失败({str(e)[:60]})')
     last = max([x for x in (_iso_ts(v) for v in st.values()) if x] or [0])
     if last and now - last > 3600:
         NEWS_NOTE.append(f'突发库已 {int((now - last) / 60)} 分钟没更新(news-alert 停了?),突发对账可能缺事件')
@@ -117,6 +122,40 @@ def news_events(hours, now=None):
         except Exception:
             pass
     return sorted([(k, v[0], v[1], v[2]) for k, v in ev.items() if now - v[0] <= hours * 3600], key=lambda r: r[1])
+
+
+# 周报 W49(上周遗留「jin10 仍未进 circuit.sh」):金十与 TG 原来合在一起取最晚时间判断突发库停没停——金十单独停了看不出来,
+#   熔断台账里也没有金十通道。改为单看 jin10_last_ts:平日 >90 分钟/周末 >180 分钟没新快讯 → circuit.sh set 金十快讯 degraded;
+#   恢复后自动写回 ok。只在状态变化时写一行(台账 append-only)。回归不碰生产台账:runner/state 由用例注入。
+JIN10_STALE_MIN = (90, 180)
+
+
+def jin10_circuit(last_iso, now, state=None, runner=None):
+    """返回 'degraded'/'ok'/None(没变化或读不到)。state=当前熔断态(None 时读 circuit-log.tsv 末行),runner(args) 执行 circuit.sh。"""
+    t = _iso_ts(last_iso) if last_iso else None
+    if t is None:
+        return None
+    wk = datetime.datetime.utcfromtimestamp(now).weekday() >= 5
+    lim = JIN10_STALE_MIN[1 if wk else 0]
+    gap = int((now - t) / 60)
+    if state is None:
+        state = 'ok'
+        try:
+            for ln in open(os.path.join(D, 'circuit-log.tsv'), encoding='utf-8'):
+                p = ln.rstrip('\n').split('\t')
+                if len(p) >= 3 and p[1] == '金十快讯':
+                    state = p[2]
+        except OSError:
+            pass
+    runner = runner or (lambda args: subprocess.run([os.path.join(D, 'circuit.sh')] + args, capture_output=True, text=True))
+    if gap > lim and state == 'ok':
+        runner(['set', '金十快讯', 'degraded', '1', f'news.db jin10_last_ts 已 {gap} 分钟没更新(阈值 {lim}),突发对账可能缺金十事件'])
+        NEWS_NOTE.append(f'金十快讯已 {gap} 分钟没更新,熔断台账记 degraded')
+        return 'degraded'
+    if gap <= lim and state != 'ok':
+        runner(['set', '金十快讯', 'ok', '-', f'jin10_last_ts {gap} 分钟前,已恢复'])
+        return 'ok'
+    return None
 
 
 def _created_ts(t):
@@ -439,6 +478,53 @@ def major_milestones(days=None):
     return out
 
 
+# 周报 W49(10000004256「布伦特跌破90」:Yahoo BZ=F 换月串价,实际没破——金十 UKOIL 最低 90.00,12-05 07:00 撤):
+#   原油关口与新高低改以 OKX 永续日线(1Dutc)为主、Yahoo 交叉;只 Yahoo 报的进 BLIND 不计,OKX 取不到才退回 Yahoo。
+#   金银仍用 Yahoo 期货(本次只修油,金银口径另议)。注入:COVERAGE_MACRO_KLINES 里 'okx:CL=F' 键是 OKX 那条。
+OKX_MACRO = {'CL=F': 'CL-USDT-SWAP', 'BZ=F': 'BZ-USDT-SWAP'}
+
+
+def _yahoo_k(sym):
+    j = _curl(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=6mo&interval=1d')
+    try:
+        r = j['chart']['result'][0]; q = r['indicators']['quote'][0]
+        return [[t * 1000, q['open'][i], q['high'][i], q['low'][i], q['close'][i]] for i, t in enumerate(r['timestamp'])
+                if q['low'][i] and q['high'][i] and q['close'][i]]
+    except Exception:
+        return None
+
+
+def _okx_k(inst):
+    j = _curl(f'https://www.okx.com/api/v5/market/history-candles?instId={inst}&bar=1Dutc&limit=100')
+    try:
+        return [[int(x[0]), x[1], x[2], x[3], x[4]] for x in reversed(j['data'])]
+    except Exception:
+        return None
+
+
+def _milestones(k, step, days):
+    """一条日线(旧→新)上的「破整数关口+创 days 根新低/新高」:[(kind, 关口, 极值, 对照日期)];数据不足返回 None。"""
+    import math
+    if not isinstance(k, list) or len(k) < days + 3:
+        return None
+    recent, prior, ref = k[-2:], k[-(days + 2):-2], float(k[-3][4])
+    lo, hi = min(float(x[3]) for x in recent), max(float(x[2]) for x in recent)
+    plo, phi = min(float(x[3]) for x in prior), max(float(x[2]) for x in prior)
+    since = datetime.datetime.fromtimestamp(int(prior[0][0]) / 1000).strftime('%m-%d')
+    out = []
+    # retro1119:报「击穿的最深一档」而非 ref 下方第一档——11-19 金价从 3853 跌到 3694 同时破 3800/3700,
+    # 原写法报「跌破3800」,对上了已过期的 3859(3800 题),3700 新题靠人工补
+    if lo < plo:
+        lv = (math.floor(lo / step) + 1) * step
+        if lo < lv <= ref:
+            out.append(('新低', lv, lo, since))
+    if hi > phi:
+        lv = (math.ceil(hi / step) - 1) * step
+        if ref <= lv < hi:
+            out.append(('新高', lv, hi, since))
+    return out
+
+
 def macro_milestones(days=None):
     """11-18:大宗宏观资产「破整数关口+创 days 天新低/新高」。recent=今天与昨天两根日线,prior=再往前 days 根;
     ref=recent 之前那根的收盘。新低且 (最低价, ref] 之间有 step 的整数倍 → 过线;新高同理。
@@ -450,35 +536,26 @@ def macro_milestones(days=None):
     allk = json.load(open(inj)) if inj else None
     out = []
     for sym, (step, _) in MACRO.items():
-        if allk is not None:
-            k = allk.get(sym)
-        else:
-            j = _curl(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=6mo&interval=1d')
-            try:
-                r = j['chart']['result'][0]; q = r['indicators']['quote'][0]
-                k = [[t * 1000, q['open'][i], q['high'][i], q['low'][i], q['close'][i]] for i, t in enumerate(r['timestamp'])
-                     if q['low'][i] and q['high'][i] and q['close'][i]]
-            except Exception:
-                k = None
-        if not isinstance(k, list) or len(k) < days + 3:
+        ky = allk.get(sym) if allk is not None else _yahoo_k(sym)
+        my = _milestones(ky, step, days)
+        if sym in OKX_MACRO:
+            ko = allk.get('okx:' + sym) if allk is not None else _okx_k(OKX_MACRO[sym])
+            mo = _milestones(ko, step, days)
+            if mo is not None:
+                for kd, lv, ex, since in mo:
+                    out.append((sym, kd, lv, ex, since))
+                for kd, lv, ex, _ in my or []:
+                    if not any(kd == a and lv == b for a, b, _, _ in mo):
+                        BLIND.append(f'{sym} 只有 Yahoo 显示{kd}关口 {lv:g}(极值 {ex:g}),OKX {OKX_MACRO[sym]} 没破——疑换月串价,不计')
+                continue
+            if allk is None or my is not None:
+                BLIND.append(f'{sym} OKX 日线取数失败,退回 Yahoo 期货(可能换月串价,建题前用金十/OKX 核)')
+        if my is None:
             if allk is None:
                 BLIND.append(f'{sym} 日线取数失败(关口新高低未核)')
             continue
-        recent, prior, ref = k[-2:], k[-(days + 2):-2], float(k[-3][4])
-        lo, hi = min(float(x[3]) for x in recent), max(float(x[2]) for x in recent)
-        plo, phi = min(float(x[3]) for x in prior), max(float(x[2]) for x in prior)
-        since = datetime.datetime.fromtimestamp(int(prior[0][0]) / 1000).strftime('%m-%d')
-        import math
-        # retro1119:报「击穿的最深一档」而非 ref 下方第一档——11-19 金价从 3853 跌到 3694 同时破 3800/3700,
-        # 原写法报「跌破3800」,对上了已过期的 3859(3800 题),3700 新题靠人工补
-        if lo < plo:
-            lv = (math.floor(lo / step) + 1) * step
-            if lo < lv <= ref:
-                out.append((sym, '新低', lv, lo, since))
-        if hi > phi:
-            lv = (math.ceil(hi / step) - 1) * step
-            if ref <= lv < hi:
-                out.append((sym, '新高', lv, hi, since))
+        for kd, lv, ex, since in my:
+            out.append((sym, kd, lv, ex, since))
     return out
 
 

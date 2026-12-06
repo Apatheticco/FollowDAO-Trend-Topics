@@ -84,10 +84,10 @@ for sid in $(echo "${SAMP#SAMPLED=}" | tr ',' ' '); do
      && printf '%s' "$_ln" | grep -qE "[0-9]{1,2}:[0-9]{2}"; then NS=$((NS+1)); else FAKE="$FAKE $sid"; fi
 done
 [ -n "$FAKE" ] && echo "⚠️ 抽样行缺「自检:」或缺检索源名/检索时刻 HH:MM(Q24),不计入:$FAKE"
-# Q24:主进程终验时传 REVIEW_TOOL_USES=<复审员实际工具调用次数>,少于 4+⌈抽样/2⌉ 视为抽样没真检索
+# Q24:主进程终验时传 REVIEW_TOOL_USES=<复审员实际工具调用次数>,少于 4+抽样条数 视为抽样没真检索(v3.7.53 前是 4+⌈抽样/2⌉)
 if [ -n "${REVIEW_TOOL_USES:-}" ]; then
-  _min=$(( 4 + (NS+1)/2 ))
-  [ "$REVIEW_TOOL_USES" -ge "$_min" ] || { echo "🚨 复审员工具调用 $REVIEW_TOOL_USES 次 < $_min(4 次固定动作+抽样 $NS 条的一半)——抽样自检没真检索(Q24),重起复审员"; log FAIL "工具调用不足 $REVIEW_TOOL_USES<$_min"; exit 1; }
+  _min=$(( 4 + NS ))   # v3.7.53(12-06 用户批 W49 Q4):4+⌈N/2⌉→4+N,与 review-agent「每条抽样单独检索」对齐
+  [ "$REVIEW_TOOL_USES" -ge "$_min" ] || { echo "🚨 复审员工具调用 $REVIEW_TOOL_USES 次 < $_min(4 次固定动作+抽样 $NS 条各至少 1 次)——抽样自检没真检索(Q24),重起复审员"; log FAIL "工具调用不足 $REVIEW_TOOL_USES<$_min"; exit 1; }
 fi
 # 11-19 审计:零挑战警戒原先只在群卡片里写「抽样应升至 50%」,没有任何环节执行(11-17~11-19 连续 8 轮警告、抽样仍按 30%)。
 #   改为这里机械执行:本轮之前已归档的复审连续 ≥2 份零「处置有误/挑战」→ 抽样要求升到 50%(≥3 条)。口径同 lark-push.py zero_streak。

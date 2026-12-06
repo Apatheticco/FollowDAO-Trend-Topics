@@ -11,7 +11,7 @@
 
 用法:
   digest.py all [--mode 首扫|刷新]   新闻+事件检索+价格+看板一次出,落 ~/.trend-scout/digest/<ts>.txt(+同名 .json 原文)并打印;
-                                     mode 默认读 current-checklist.tsv(首扫=近 24h 现拉,刷新=近 4h 复用本轮 hot-scan 的新闻存档)
+                                     mode 默认读 current-checklist.tsv(首扫=近 24h 现拉;刷新/轻扫=距上一轮收尾 4–12h,≤6h 复用本轮 hot-scan 的新闻存档)
   digest.py news [--hours N] [--fresh]   只出新闻摘要
   digest.py prices                      只出价格:10 币+XAUT/PAXG(币安合约 24h)、原油/黄金/美元/VIX/三大指数 ETF(雅虎,同 coverage.quote 口径)
   digest.py check <run_ts>              影子对照:本轮新建/恢复的题,标的在摘要里看得到吗;只在正文里的有没有别的通道兜底;
@@ -64,13 +64,14 @@ def window_hours(m, now=None):
     ——07:00 轻扫离 23:00 轮 8h,固定 4h 会漏掉 23:00–03:00 的美股后半场。"""
     if m == '首扫':
         return 24
-    if m != '轻扫':
+    # v3.7.53(12-06 用户批 W49 同步包 Q2):刷新也按距上一轮收尾夹 4–12h——15:15→20:00 隔 4h45m、周末 16:00→23:00 隔 7h,固定 4h 漏中间的新闻
+    if m not in ('轻扫', '刷新'):
         return 4
     now = now if now is not None else now_ms()
     try:
         last = int(open(os.environ.get('REFRESH_FILE') or os.path.join(D, 'last-refresh.txt'), encoding='utf-8').read().split()[-1])
     except (OSError, ValueError, IndexError):
-        return 12
+        return 12 if m == '轻扫' else 4
     h = -(-(now - last) // 3600000)
     return max(4, min(12, int(h)))
 

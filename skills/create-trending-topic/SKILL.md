@@ -30,14 +30,14 @@ date '+%Y-%m-%d %H:%M:%S %Z (UTC%z) | Unix: %s'; tail -1 ~/.trend-scout/last-ref
 ~/.trend-scout/retro.py brief                # v3.7.2 先读最近一次每晚复盘的「今天注意」——重犯/未修的错类,本轮照看
 python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘同步上次成没成功;⚠️ 就在本轮收尾那次同步里补上
 ```
-- **判模式**：定时任务或用户点名「轻扫」＝⚪轻扫；否则 `checklist.sh mode`——**今天还没有归档过首扫＝🟢首扫(24h)／已有＝🔵刷新(4h)**（v3.7.46：07:00 轻扫跨了天，不再拿 last-refresh 判；轻扫不算首扫）；用户明说以用户为准；今日 status=0 发布 0 条→强制首扫。间隔 ≤30min 复用价格快照只补增量，跨天价格与 B0 全部重拉。禁凭会话记忆判模式。
+- **判模式**：排班上的轻扫时点（定时任务提示词写明）或用户点名「轻扫」＝⚪轻扫；否则 `checklist.sh mode`——**今天还没有归档过首扫＝🟢首扫(24h)／已有＝🔵刷新(4h)**（v3.7.46：07:00 轻扫跨了天，不再拿 last-refresh 判；轻扫不算首扫）；用户明说以用户为准；今日 status=0 发布 0 条→强制首扫。间隔 ≤30min 复用价格快照只补增量，跨天价格与 B0 全部重拉。禁凭会话记忆判模式。
 - 所有状态文件 append-only 在 `~/.trend-scout/`，末行为准；时间戳只由脚本写，**禁手拍**。假设与建议都要实测→`gate.sh 开跑铁律`。
-- **排班**（v3.7.46 12-03 用户定）：工作日完整轮 **09:40／15:15／20:00／23:00**＋轻扫 **07:00（周二–周六，定时任务无人值守）／17:00**，周末 09:40／23:00＋轻扫 16:00（定时任务）；各轮职责、缺口、节假日→`gate.sh 排班`；周六周报命令只在 `references/weekly-review.md`「执行顺序」。
+- **排班**（v3.7.46 12-03 用户定）：工作日完整轮 **09:40／15:15／20:00／23:00**＋轻扫 **07:00（周二–周六，无人值守直接写看板）／17:00**，周末 09:40／23:00＋轻扫 16:00；谁发起（定时任务/手动）不改流程，AUTO 判法见「🤖 AUTO 模式」；各轮职责、缺口、节假日→`gate.sh 排班`；周六周报命令只在 `references/weekly-review.md`「执行顺序」。
 - 详细：`gate.sh 开跑铁律`。
 
 ### §1 扫（单 turn 齐发；通道清单＝`channels.json`，`checklist.sh channels` 查）
 - **刷新**：B0 console＋followin B1/B2（每批 ≤5 关键词，超了静默截断）＋`okx.py movers`/`oi`（直连，一次出涨跌两榜）＋A1 双栈（`tw-dump.py` 直连，W1 波就起）＋油/金/DXY＋TG＋W-HL，**一条消息全发**；各批无数据依赖，分波纯浪费。
-- **轻扫**：只跑清单里的 13 个通道（看板机审与审核、漏建对账、到期事件、`digest.py all` 新闻汇总、okx 涨跌榜、热点扫描），一个 turn 齐发；建题时单独取价；§2–§5 与完整轮相同（有写就派复审员）。
+- **轻扫**：只跑 channels.json 里 light=true 的通道（`checklist.sh start 轻扫` 自动挑：看板机审与审核、漏建对账、到期事件、`digest.py all` 新闻汇总、okx 涨跌榜、热点扫描等），一个 turn 齐发；建题时单独取价；§2–§5 与完整轮相同（有写就派复审员）。
 - **首扫**：W1 价格核心（＋B0＋A1＋油同波）→W2 事件/链上→W3 板块前半＋econ 日历→W4 板块后半＋国债＋涨跌榜；每波塞满 5 槽；板块矩阵受美股时段闸（休市/盘前＝陈旧，跳过标注）。
 - 每通道跑完立即 `checklist.sh mark <通道> "✅(计数)/❌+兜底/⚠️半盲"`；✅无计数视同 ❌。故障分型表／降级梯／半盲铁律→`gate.sh 通道故障`；判死→`circuit.sh set`（判死前必试同族备用 server）。
 - **热点扫描**（v3.3.2，§1 第一条跑）：`~/.trend-scout/hot-scan.py all`——链上速通新池／CEX 资金费率极端／永续上新，**前置于机审⑦**；末行 `HOTSCAN: 候选=N` 填清单，候选≥1 先按 `gate.sh 大热点` 画实体图（脚本已给合约地址）再动任何一条题。
@@ -51,16 +51,16 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 - **写看板一律 `~/.trend-scout/topic.py`（v3.7.0）**：`create|update|publish|cull|restore --id …`，一条命令做完「预检→写看板→用真实 id 记账→回读核对」；预检含标题闸（FAIL 全表＝`lint.py`，含 Q21 相对日期词）、`--pct 标签=现价/前收` 涨跌幅核对、keywords（字符串 ≤4 个）、系统建 tradfi 窗口内改标题拦、log-action 全部闸；被拦照样留痕。**禁止再分两步手调 console 与 log-action**。
   - **一轮要写 ≥3 条时先批量预检（v3.7.31）**：把命令逐行写进文件，`topic.py check <文件>` 一次列全每条被拦的全部原因（不写看板、不落账），改到全过再逐条真写。
   - **判据卡（v3.7.33；12-01 起默认不打印）**：试跑结算「持平」、提醒类 3 天内同类再犯 46%，判断类改由周六题库回放量效果；要看卡设 `CARD_PRINT=1`，或直接查 `references/cards.md`／`gate.sh <闸>`（卡与 gates.md 有出入以 gates 为准）。批量机械撤仍走 `b0-cull.py`；纯 note/rulefix 仍用 `log-action.sh`（`-T` 三段模板、`update-batch` 照旧）。备注三要素＝判据引用＋实测证据＋为何落此 code。改错自己写的数字/事实用 rc `纠错-自纠`；为下游英文翻译改中文措辞记 `改样式-命名`（retro1128）。试稿可单跑 `lint-title.sh`。
-- **建题**：`topic.py create --domain … --title … --keywords … --rc … --note … --pct …`（默认同轮自推上线并回读下游；desc 默认不传——crypto 纯行情 24h 题必传 `--desc`、标题带币安合约成交额（11-21 C，topic.py 拦）；tag 占位、上线行全在工具里）；**涨跌幅只用 `pct.py` 算**（`calc 现价 前收`／`bn`／`yahoo`，一次舍入）；数据核实＋P0 锚双源＋量级自洽→`gate.sh 建题核实`／`数字`。盘中价建题／改题由 `topic.py` 自动挂收盘复查（v3.7.1）；crypto 纯行情题另需币安合约成交额 ≥1 亿美元（v3.7.9，topic.py 拦）。排序权重四档（全部为正）由 topic.py 自动判档写入并记档，判错 `--tier X --tier-why`；收尾前跑 `weight-sync.py --apply` 给系统题补设（v3.7.30，`gate.sh 权重`）。
+- **建题**：`topic.py create --domain … --title … --keywords … --rc … --note … --pct …`（默认同轮自推上线并回读下游；desc 默认不传——crypto 纯行情题 desc 与成交额写法→`gate.sh 标题样式`「💹」（topic.py 拦）；tag 占位、上线行全在工具里）；**涨跌幅只用 `pct.py` 算**（`calc 现价 前收`／`bn`／`yahoo`，一次舍入）；数据核实＋P0 锚双源＋量级自洽→`gate.sh 建题核实`／`数字`。盘中价建题／改题由 `topic.py` 自动挂收盘复查（v3.7.1）；crypto 纯行情题另需币安合约成交额 ≥1 亿美元（v3.7.9，topic.py 拦）。排序权重四档（全部为正）由 topic.py 自动判档写入并记档，判错 `--tier X --tier-why`；收尾前跑 `weight-sync.py --apply` 给系统题补设（v3.7.30，`gate.sh 权重`）。
 - **到期事件**：`due` 清单逐项建／update／`event.sh close <主题> done|missed`；扫到的带日期新事件当轮 `event.sh add`（预告题准入三档与闭环→`gate.sh 预告题`／`事件日历`）。
 
 ### §5 收尾（顺序固定；任一不过不得出报告）
 1. **自审七查**（`gate.sh 自审七查`）：①横向矛盾 ②纵向过期 ③诱因复用 ④价格腿＋④b 漏建对偶 ⑤update 未被覆盖（前台 `list` 实查，含往日题；系统建 tradfi 题窗口内不改，见闸:系统建过闸）⑥碎片/重复 ⑦同批判留一致性＋⑦b meme 机械勾选。
 2. **⑤前台复核＋下游回读**（v3.4.1 提前到复审员之前）：`list` 当日＋本轮涉及的往日题 status=0 核标题；status=2 复查 total==0；**`downstream.py <run_ts>`（v3.7.0）回读本轮题在 Followin 资讯流的成品，错标/域不符当轮 `topic.py update --rc tag修正` 改到 0**（清单「下游回读」行）；错标的触发词自动记进撞名表、下次建题前关键词命中即拦（v3.7.31）；确属检测器误报→`downstream.py false-alarm <id> "…"`，同一标的的不同写法→`downstream.py equiv`；
    - **`coverage.py`（v3.7.1）漏建对账：过线涨跌要么有题要么有弃建，漏的当轮补建或落弃建到 漏=0；美股三大指数过 IDX 线必建、不写弃建（11-06 用户定）；突发行（v3.7.34，11-10 用户定）＝突发警报 `~/news-alert` 强关联入选事件，同样要么有题要么 `弃建|<event_key>|…`，指数/大宗/利率/汇率/BTC/ETH 这类宽标的不认有题、已由别的题承接就写「已由<题号>覆盖」**（清单「漏建对账」行）；
-   - **最后跑 `weight-sync.py --apply`**（v3.7.30 排序权重：给本轮推上线／恢复的系统题和存量题补设，我建的题建题时已带；清单「权重同步」行）；**此步产生的写操作必须在起复审员前全部落账**——09-09 排在复审员后，2 条新写让复审覆盖过期、重跑 3.5 min。
+   - **最后跑 `weight-sync.py --apply`**（v3.7.30 排序权重：给本轮推上线／恢复的系统题和存量题补设，我建的题建题时已带；清单「权重同步」行）；**此步产生的写操作必须在起复审员前全部落账**（由来→LESSONS「gates 12-06 沉降」）。
 3. **复审员**：送审清单由 **`review-packet.py <run_ts> --keep "<id>|<标题>|<为什么留>" … --out <文件>`** 从台账生成（计数不手写，有撤题不给留-撤对照拒出；板块/概念股题理由须写「成分:<核过的股>」，retro1127；此前连续 ≥3 份零「处置有误」时自动混入 4 条回放题，Q24）；按 `references/review-agent.md` 起 sonnet 子进程——它自己 `cat` 该文件读硬闸／豁免、抽样自检（「自检:」带检索源名＋HH:MM 才计数）、逐条答 `R<k>` 回放行；**返回前须自跑 `review-verify.sh` 到 PASS，格式不过自己修**。
-4. `REVIEW_TOOL_USES=<复审员完成通知里的 tool_uses> ~/.trend-scout/review-verify.sh <run_ts> <输出文件>`：主进程终验——覆盖率＋抽样契约＋工具调用数（< 4+⌈抽样/2⌉ 即 FAIL）＋回放漏判（Q24）；每条挑战当轮处置，分歧未清不得出报告。
+4. `REVIEW_TOOL_USES=<复审员完成通知里的 tool_uses> ~/.trend-scout/review-verify.sh <run_ts> <输出文件>`：主进程终验——覆盖率＋抽样契约＋工具调用数（< 4+抽样条数 即 FAIL，v3.7.53 — 12-06 用户批 W49 同步包 Q4）＋回放漏判（Q24）；每条挑战当轮处置，分歧未清不得出报告。
 5. `checklist.sh verify`（内含 `run-tests.sh` 规则回归，跑不过不得出报告；12-01 起它自己查顺序：本轮 review-verify PASS 须晚于最后一次写操作、现拉看板待审=0，不过拒归档；本轮拒写/未落账须已处理——其后同动作同 id 落账自动算，否则 `log-action.sh reject-ok <ts> <说明>`，**不再删行**）→ `log-snapshot.sh json ~/.trend-scout/b0-latest.json`（收尾前若有写操作先 `b0-audit.sh --fetch` 重拉一次让快照是终态）→ `log-snapshot.sh refresh`。
 6. **报告**：**第一屏固定三行（v3.4.0，用户 09-09 定）：①要你定的 N 项（无则写「0 项」；每项先 `ask.py open --q … --default … --deadline …` 再 `ask.py post` 发群，到期按默认执行，v3.7.1）②本轮动了什么（一行：建/改/撤计数＋唯一真热点）③我自己发现的错（一行，无则「0」）；细节全折到第一屏之下**。三件套表格｜已执行清单（逐条 id＋list 实查 status）｜🟡待裁｜当前话题全列｜弃建记录（带未来日期的必已 `event.sh add`；每条当场 `log-action.sh note - 留档 "弃建|<标的>|<原因>|<日期>"`，否则推不进群）。表格化与六块格式→`gate.sh 报告格式`／`收尾清单`。
 7. **Lark 推送**（v3.0.0，收尾最后一步，`refresh` 之后）：`~/.trend-scout/lark-push.py send <run_ts> --summary "<一句话结论≤200字>"`——从台账渲染，`--summary` 是唯一手写输入。**放弃出报告时改调 `lark-push.py abort <run_ts> "<原因>"`**：群里「没消息」不得与「跑挂了」同形。推送失败不回滚不阻塞，报告首行标一句，下轮 §0 `retry` 自动补发。**send/abort 之后接一步 Base 同步（12-01 用户定「接吧」）**：`python3 ~/.trend-scout-sync/lark-base-sync.py --since-days 3 || true`——台账投影到 Lark 多维表格，失败不影响本轮、不改退出码、不写报告。
@@ -69,7 +69,7 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 ### 闸名索引（与 `gate.sh list` 同源；改闸名两处同步）
 | 闸 | 一句判据 | 何时查 |
 |---|---|---|
-| 开跑铁律／排班 | event.sh／时间戳／判模式／双留档／假设实测；四轮职责＋缺口＋周末节假日 | §0 |
+| 开跑铁律／排班 | event.sh／时间戳／判模式／双留档／假设实测；六个时点职责＋缺口＋周末节假日 | §0 |
 | 并发编排／调用约束／通道故障 | 单 turn 齐发；keywords≤5、B0 含今天、limit=100 满额守卫；故障分型表、降级梯、熔断、半盲、movers 参数坑 | §1 |
 | 执行序／射程／路由 | 扫→盘→处置→补；≤8h 射程与 >8h 破闸七项；status×年龄表 | §2 |
 | 退场复查／审核池／系统建过闸 | ≤8h 上线题按 route.sh 判档；status=2 全清零不设豁免；status=0 直接上线的系统题也审 | §3 |
@@ -101,7 +101,7 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 
 **🟡 无人默认出口（v2.9.81——切 cron 前必须有出口，否则 🟡 无限积压）**：有人在场时 🟡 列报告等裁，最多跨 1 轮。**无人（AUTO）时**：① meme/小市值→按 `gate.sh A闸` meme 行，不适用「拿不准→留」；② 非 meme 模糊判定→按复审默认反转**撤**（`topic.py cull --id … --rc 跳过-待人裁`，备注写明"无人默认撤·可恢复"），下一次有人在场的轮次报告置顶「无人撤清单」供 `restore`；③ 判断型撤 >10 条的上限在无人时失效，全部按 ② 处置、逐条落账、报告标「无人批量」。撤是可逆的，挂着等人不是。
 
-**每轮固定输出**：0 通道齐备清单（`checklist.sh verify` 产物）｜0b 独立复审员（v2.9.70 治「选手兼裁判」）＋`review-verify`｜1 表格化三件套＋自动执行清单（逐条 id）｜2 🟡处置清单｜3 干轮如实报干轮，禁为"显得有产出"降闸建题｜4 双留档（`log-snapshot.sh`／`log-action.sh`，禁手写裸行）｜5 半盲熔断标首行、禁报"干净干轮"｜**5b 非我方隐藏只落 note＋累计进 dev-ticket，平日不再逐轮上报（v3.4.0，用户 09-09 定：累计 4 次无解，已交系统侧）**｜**6 Lark 推送 message_id**（`lark-push.py send`；未推＝本轮无人知道跑过，等同没跑）。三角校验（date × currentDate × live 数据）AUTO 更关键。
+**每轮固定输出**：0 通道齐备清单（`checklist.sh verify` 产物）｜0b 独立复审员（v2.9.70 治「选手兼裁判」）＋`review-verify`｜1 表格化三件套＋自动执行清单（逐条 id）｜2 🟡处置清单｜3 干轮如实报（见「管线与理念」）｜4 双留档（`log-snapshot.sh`／`log-action.sh`，禁手写裸行）｜5 半盲熔断标首行、禁报"干净干轮"｜**5b 非我方隐藏只落 note＋累计进 dev-ticket，平日不再逐轮上报（v3.4.0，用户 09-09 定；由来→LESSONS「gates 12-06 沉降」）**｜**6 Lark 推送 message_id**（`lark-push.py send`；未推＝本轮无人知道跑过，等同没跑）。三角校验（date × currentDate × live 数据）AUTO 更关键。
 
 ---
 

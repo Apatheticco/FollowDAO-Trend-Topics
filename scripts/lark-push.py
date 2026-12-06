@@ -769,7 +769,7 @@ def render_review_thread(r):
         L.append('· 审毕声明 AUDITED=%d' % v['audited'])
         if v['zero_streak'] >= 2:
             L.append('· ⚠️ 零挑战连续 %d 轮——review-verify 已把本轮抽样要求升至 50%%；'
-                     '连续 3 轮进周报置顶' % v['zero_streak'])
+                     '连续 ≥3 轮起送审清单自动混入 4 道埋雷回放题（Q24），漏抓按 review-verify 判' % v['zero_streak'])
         for b in bad_rv:
             L.append('· 🚨 ' + b)
 
@@ -1285,7 +1285,7 @@ def cmd_weekly(argv):
     #   不再拿「用户点名=0」宣布接近达标——用户不审时点名天然为 0(10-12~10-15 实证)。只在达标时提一句。
     mq = re.search(r'^## 资格线[^\n]*', txt, flags=re.M)
     if mq and '✅ 达标' in mq.group(0):
-        L.append('**资格线已达标**（四条连续 2 周全过）——是否开定时任务，等你一句话。')
+        L.append('**资格线四条连续 2 周全过**——这是评估输入之一；试跑与切换由你直接授权（v3.7.53 Q1）。')
     elif mq:
         L.append(_clip(mq.group(0).lstrip('# ').strip(), 120))
     if named is not None:

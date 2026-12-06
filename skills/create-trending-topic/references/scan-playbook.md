@@ -1,15 +1,15 @@
 # 扫描详章（参考件）
 
-> **v3.7.15 精简**：跑哪些通道、参数、兜底＝`~/.trend-scout/channels.json`（`checklist.sh channels` 查看；`checklist.sh start→mark→verify` 打勾，verify 拒未填／✅ 不带计数／❌ 不写兜底）。并发编排＝本文件「并发编排」节（v3.7.38 由 gates 沉入）；调用硬约束＝`gate.sh 调用约束`；故障分型、熔断、降级梯、半盲＝`gate.sh 通道故障`；判模式（跨天＝首扫／同日＝刷新）与时间校准＝SKILL §0 ＋ `gate.sh 开跑铁律`。本文件只留这些地方装不下的细节。v2.x 原文（TG exploit 词探针、3×10 板块批、油 `CLUSD`、不跑 signal、候选池扩窗兜底、手拍 `last-refresh.txt` 等已作废口径）在 git `0deeaa3` 版本。
+> **v3.7.15 精简**：跑哪些通道、参数、兜底＝`~/.trend-scout/channels.json`（`checklist.sh channels` 查看；`checklist.sh start→mark→verify` 打勾，verify 拒未填／✅ 不带计数／❌ 不写兜底）。并发编排＝本文件「并发编排」节（v3.7.38 由 gates 沉入）；调用硬约束＝`gate.sh 调用约束`；故障分型、熔断、降级梯、半盲＝`gate.sh 通道故障`；判模式（今天没归档过首扫＝首扫，否则刷新；轻扫按排班，v3.7.46）与时间校准＝SKILL §0 ＋ `gate.sh 开跑铁律`。本文件只留这些地方装不下的细节。v2.x 原文（TG exploit 词探针、3×10 板块批、油 `CLUSD`、不跑 signal、候选池扩窗兜底、手拍 `last-refresh.txt` 等已作废口径）在 git `0deeaa3` 版本。
 
 ## 并发编排（v3.7.38 由 gates 闸:并发编排、闸:调用约束「单 turn 齐发」沉入；通道存在性与参数以 channels.json 为准）
 
-- **刷新**：B0 console＋B1/B2 followin（每批塞满 ≤5 槽）＋`okx.py movers`/`oi`（直连）＋A1 双栈**同一 turn 齐发**；油 `yahoo_price CL=F` 与 W-HL 不占 followin 槽。
+- **轻扫**：只跑 light=true 通道（`checklist.sh start 轻扫`），一个 turn 齐发；要建题时再单独取价（`gate.sh 排班`）。
+- **刷新**（v2.8.9 单 turn 齐发）：B0 console＋B1/B2 followin（每批塞满 ≤5 槽）＋`okx.py movers`/`oi`（直连）＋A1 `tw-dump.py` 双栈**同一条消息齐发**——各批无数据依赖，分波纯浪费，墙钟=最慢一路（全轮 4-5min）；油 `yahoo_price CL=F` 与 W-HL 不占 followin 槽。两大违规：① 单 call 单 turn 逐个调、call 间夹叙述；② 首扫 W2-W4 只等 followin 前一波返回即续发，不等其他通道（B0/A1/okx/TG 与 W1 同发）。
 - **首扫**：4 波 followin **每波严格塞满 5 槽**（v2.5.1——别欠装、别为 1 个 call 单开一波；spx 必 fail→SPY/QQQ/DIA 兜底预判直塞 W1（DIA 11-06 进 IDX 对账表））：W1 价格核心（＋B0＋A1＋油同波起）→ W2 事件/链上 → W3 板块前半＋econ 日历 → W4 板块后半＋国债＋涨跌榜。板块矩阵 6 批×5 受**美股时段闸**：休市/盘前＝上一收盘陈旧，跳过标注、开盘后再拉。
 - **A1 双栈走 `tw-dump.py` 直连（约 8 秒，不起子进程）**，W1 波就起；list ID 与参数见 channels.json。
-- **单 turn 齐发**（v2.8.9）：刷新模式**全部批次（B0 console + B1/B2 followin + okx.py movers/oi + A1 tw-dump.py）同一条消息齐发**——各批无数据依赖，分波纯浪费；墙钟=最慢一路（全轮 4-5min）。两大违规：① 单 call 单 turn 逐个调、call 间夹叙述；② 首扫 W2-W4 只等 followin 前一波返回即续发，不等其他通道（B0/A1/okx/TG 与 W1 同发）。
-- **W-HL 条件触发三选一**（json guard 同步）：①美股非 regular 时段轮 ②followin `no_match`（A股/pre-IPO/韩指，quirk⑯）③需 OI/成交额判资金流向。铁律：`dex="xyz"` 不可省（xyz 标的不在主 universe，直查 `allMids` 会误判"不存在"）；**主锚仍是正股**、文案必标口径（盘后/24h）；`prevDayPx`＝滚动 24h 与当日涨跌幅**口径不同不得混写同一句**（v2.9.10 同族）；薄盘先看 OI/成交额再用价；**拿得到盘后价 ≠ 该改题**（v2.7.8 例外才改）。UNITREE 误判／`11513` 三源对齐／点差实测全文沉 LESSONS v2.9.78。
-- **⚠️ 首扫完整性（08-20 复盘）**：跨天首轮不因「对话驱动/上轮刚扫过」缩水——判据：至少覆盖 W1 全通道＋event-watch 全部到期项；只有用户点名的定向轮可轻扫（黄金 4500 漏建／BitMart missed 实证沉 LESSONS）。
+- **W-HL 条件触发三选一**（json guard 同步）：①美股非 regular 时段轮 ②followin `no_match`（A股/pre-IPO/韩指）③需 OI/成交额判资金流向。铁律：`dex="xyz"` 不可省（xyz 标的不在主 universe，直查 `allMids` 会误判"不存在"）；**主锚仍是正股**、文案必标口径（盘后/24h）；`prevDayPx`＝滚动 24h 与当日涨跌幅**口径不同不得混写同一句**（v2.9.10 同族）；薄盘先看 OI/成交额再用价；**拿得到盘后价 ≠ 该改题**（v2.7.8 例外才改）。UNITREE 误判／`11513` 三源对齐／点差实测全文沉 LESSONS v2.9.78。
+- **⚠️ 首扫完整性（08-20 复盘）**：跨天首轮不因「对话驱动/上轮刚扫过」缩水——判据：至少覆盖 W1 全通道＋event-watch 全部到期项；轻扫只在排班轻扫时点或用户点名时跑（`gate.sh 排班`），跨天首轮不得降成轻扫（黄金 4500 漏建／BitMart missed 实证沉 LESSONS）。
 
 ## Followin 调用细节（10-24 对 schema 实测）
 
@@ -25,7 +25,7 @@
 
 ## 取价
 
-- **报告和标题里的价格/涨跌幅只能来自工具实测**：美股/港股长桥 `quote`、A 股长桥 `.SH/.SZ`、韩日等非美正股 followin metrics（`.KS/.T/.HK` 可直查）、油 yahoo `CL=F`、币 `pct.py bn`／`okx.py t`、新链 meme `dex.py t <SYM>`（先查 `contracts.json` 按地址取）。涨跌幅只用 `pct.py` 算。新闻/TG/推文里的价格只算叙事来源，报告分 📊 实测 与 📰 叙事 两区。正股优先与降级梯 → `gate.sh 通道故障`。
+- **报告和标题里的价格/涨跌幅只能来自工具实测**：美股/港股长桥 `quote`、A 股长桥 `.SH/.SZ`、韩日正股 followin metrics（`.KS/.T` 可直查；港股主＝长桥 `700.HK`，followin `0700.HK` 降级）、油 yahoo `CL=F`、币 `pct.py bn`／`okx.py t`、新链 meme `dex.py t <SYM>`（先查 `contracts.json` 按地址取）。涨跌幅只用 `pct.py` 算。新闻/TG/推文里的价格只算叙事来源，报告分 📊 实测 与 📰 叙事 两区。正股优先与降级梯 → `gate.sh 通道故障`。
 - **价格应急扩列**：news/TG/推特文本里出现 ±15% 以上、又不在固定 10 币表的代币 → 收集起来跑一轮实测核验；核过的进 📊 区，没核的只能进 📰 区并标 ⚠️ 单源未核。
 
 ## 链上候选

@@ -285,8 +285,9 @@ def lint_title(t, domain='crypto'):
         out.append(('WARN','价格腿噪声',f'事件句后的涨跌幅最大只有 {max(_pl):g}%,<0.5% 是噪声不是价格反应,还暗示因果——换成过线的实测读数,否则按缺价格腿处置','retro1130'))
     # retro1203:10000004210『日美财长同意密切协调汇率，日元报160.7』——事件句后只给报价没给涨跌,日元实际 -0.05% 几无反应,
     #   lint 一条没亮(上面噪声闸只认「涨/跌X%」),复审员按缺价格腿挑出(复审挑战·价格腿修过 2 次仍重犯,换在报价形态上补)
-    if _sep and not _pl and re.search(r'报\s*\d', _rest) and not FORECAST.search(t) and not re.search(r'站上|跌破|突破|新高|新低|创', t):
-        out.append(('WARN','价格腿只有报价','事件句后只写「报X」没有涨跌幅——报价不是价格反应;实测涨跌,过线写进标题,几无反应按缺价格腿处置','retro1203'))
+    # v3.7.53(12-06 用户批 W49 Q5):「报X」只在纯报价/纯行情题里算价格腿;事件题写涨跌或明写「几无反应」(与 gates 价格腿条一致)
+    if _sep and not _pl and re.search(r'报\s*\d', _rest) and not FORECAST.search(t) and not re.search(r'站上|跌破|突破|新高|新低|创|几无反应', t):
+        out.append(('WARN','价格腿只有报价','事件句后只写「报X」没有涨跌幅——事件题的「报X」不算价格腿(Q5):实测涨跌写进标题,或明写「几无反应」','retro1203/v3.7.53'))
     if FORECAST.search(t): out.append(('INFO','预告题','豁免价格反应腿,禁拿事件前价格充数;同轮 event.sh add 挂承接','v2.9.57/65'))
     if AMOUNT.search(t): out.append(('INFO','量级自洽','写绝对金额前用市值除一次:成交额/市值>20倍、单日资金流/市值>50% 先当自己算错','v2.9.59'))
     return out
@@ -416,6 +417,8 @@ def hot_families(tp):
         if len(members)<HOT_MIN: continue
         out.append((_shared2.get(root,set()), sorted(members, key=lambda i:_byid[i].get('created_at',''))))
     return out
+
+OVN_START = 5   # 隔夜补射程窗口起点,与 topic.py 同口径
 
 def audit(path, since=None):
     # v3.7.19 补用例时发现:题龄用本机时钟、🔔 判盘中/收盘切点用 TS_NOW_UTC,注入时两个时钟对不上(v3.5.3 用例靠 >48h 列表碰巧通过)
@@ -590,7 +593,7 @@ def audit(path, since=None):
     # 11-07 用户定(Q11=B):23:00 轮建的题到次日 09:40 已隔 10h40m、超出 8h 射程,一次复审都没有——
     #   早间轮(08:00–12:00)把前一晚 22:30 以后建的在线题一并纳入射程(只扩这一段,8h 判据本身不动)
     ovn=[]
-    if 8 <= now.hour < 12:
+    if OVN_START <= now.hour < 12:   # 12-05 周报 W49:07:00 轻扫也在窗内(原 08:00 起)
         _cut=(now-datetime.timedelta(days=1)).replace(hour=22,minute=30,second=0,microsecond=0).strftime('%Y-%m-%d %H:%M')
         ovn=[t for t in online if t['_age'] is not None and t['_age']>8 and (t.get('created_at') or '')[:16]>=_cut]
         hdr('⓪ 隔夜补射程(Q11:前晚 23:00 轮建题,超 8h 但本轮须过一遍——按 ≤8h 射程处置)')

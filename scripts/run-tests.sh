@@ -303,6 +303,9 @@ printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置OK|�
 n=$((n+1)); ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/q24nosrc.txt" >/dev/null 2>&1 && { echo "❌ review-verify(Q24): 自检无检索源/时刻应不计数而 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); REVIEW_TOOL_USES=3 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 && { echo "❌ review-verify(Q24): 工具调用 3 次 < 4+1 应 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); REVIEW_TOOL_USES=9 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 || { echo "❌ review-verify(Q24): 工具调用 9 次应 PASS"; fail=$((fail+1)); }
+# q4_1206(v3.7.53 W49 Q4):门槛 4+⌈N/2⌉→4+N;ok.txt 抽样 2 条,旧门槛 5 次能过、新门槛要 6 次
+n=$((n+1)); REVIEW_TOOL_USES=5 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 && { echo "❌ review-verify(q4_1206): 抽样 2 条、工具调用 5 次 < 4+2 应 FAIL"; fail=$((fail+1)); }
+n=$((n+1)); REVIEW_TOOL_USES=6 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 || { echo "❌ review-verify(q4_1206): 抽样 2 条、工具调用 6 次应 PASS"; fail=$((fail+1)); }
 # 埋雷:题库 2 判错(复审员挑战 成立)+2 判对(盲审一致),强制埋后,全判对 PASS、判错全放过 FAIL、缺 R 行 FAIL
 RPD="$TR/rpbank"; mkdir -p "$RPD"
 { printf '1700000000001\tcull\t90001\t归因-伪诱因\t撤甲\t-\n1700000000002\tnote\t90001\t复审员挑战\t成立:甲撤错\t-\n'
@@ -1563,13 +1566,13 @@ _R=$(mktemp -d)
 _rt(){ ACTIONS="$_R/a.tsv" REJ="$_R/r.tsv" UNLOGGED="$_R/u.tsv" DOWNSTREAM_LOG="$_R/d.tsv" COVERAGE_LOG="$_R/c.tsv" ERRORS="$_R/e.tsv" FIXES="$_R/f.tsv" RETRO_DIR="$_R/rd" python3 "$D/retro.py" "$@" 2>&1; }
 _d1=$(python3 -c 'import time;print(int((time.time()-3*86400)*1000))'); _d2=$(python3 -c 'import time;print(int(time.time()*1000)-60000)')
 _today=$(date '+%Y-%m-%d')
-printf '%s\tnote\t9001\t复审员挑战\t复审员挑战成立(仅rc):撤因码不贴,应记 缺诱因-未达线\t\n' "$_d1" > "$_R/a.tsv"
-printf '%s\tnote\t9002\t复审员挑战\t复审员挑战成立:撤因码贴错,应记 归因-借源造因\t\n' "$_d2" >> "$_R/a.tsv"
+printf '%s\tnote\t9001\t复审员挑战\t复审员挑战成立:撤因码不对,不该撤,四查幅度✓ 应恢复\t\n' "$_d1" > "$_R/a.tsv"
+printf '%s\tnote\t9002\t复审员挑战\t复审员挑战成立:撤因码不对,撤错了,硬事件✓ 应恢复\t\n' "$_d2" >> "$_R/a.tsv"
 printf '%s\tnote\t9003\t复审员挑战\t复审员挑战不成立(维持):理由「已核实数字为7.8」\t\n' "$_d2" >> "$_R/a.tsv"
 printf '%s\t涨跌幅不符:「RKLB」标题写 7.9%%\tcreate\t-\t有诱因-多源\n' "$_d2" > "$_R/r.tsv"
 printf '%s\t股\tASTS\t-10.5\t漏\t\n' "$_d2" > "$_R/c.tsv"
 _rd=$(_rt day "$_today")
-n=$((n+1)); echo "$_rd" | grep -q '复审挑战·撤因码 ×1  🟠 重犯(此前 1 次' && echo "$_rd" | grep -q '工具拦截·涨跌幅不符 ×1  🟡 首次出现' && echo "$_rd" | grep -q '漏建 ×1' && ! echo "$_rd" | grep -q '9003' \
+n=$((n+1)); echo "$_rd" | grep -q '复审挑战·撤因码·撤错 ×1  🟠 重犯(此前 1 次' && echo "$_rd" | grep -q '工具拦截·涨跌幅不符 ×1  🟡 首次出现' && echo "$_rd" | grep -q '漏建 ×1' && ! echo "$_rd" | grep -q '9003' \
   || { echo "❌ retro(v3.7.2): 应识别撤因码重犯、工具拦截首次、漏建,且「不成立」不算错: $(echo "$_rd" | grep '^## ' | tr '\n' ' ')"; fail=$((fail+1)); }
 _rt fix "漏建" 脚本 "回归:coverage.py" >/dev/null
 n=$((n+1)); _rt day "$_today" | grep -q '漏建 ×1  🟢 当天已修' || { echo "❌ retro(v3.7.2): 登记修复后应显示当天已修"; fail=$((fail+1)); }
@@ -2935,6 +2938,130 @@ assert sorted(e['eid'] for e in got)==['复审挑战·归因0','复审挑战·�
 assert r.relapses('复审挑战·其他',fx,{'x':E('复审挑战·其他',1,0)},now)==[]
 assert r.relapses('工具拦截·涨跌幅不符',fx,{'x':E('工具拦截·涨跌幅不符',1,0)},now)==[]
 EOF
+# ── retro1205:「07:00轻扫自审七查」「16:00轻扫自审七查」例行留痕被记成「自审发现·价格腿」🔴重犯(轻扫前缀不认) ──
+n=$((n+1)); python3 - <<'EOF2' || { echo "❌ retro1205[轻扫七查]: 带轻扫/首扫/刷新前缀的例行七查应认作例行,正文提七查的真发现照算"; fail=$((fail+1)); }
+import sys, os; sys.path.insert(0, os.path.expanduser('~/.trend-scout')); import retro as r
+assert r.routine_self('07:00轻扫自审七查:①横向') and r.routine_self('16:00轻扫自审七查:①横向') and r.routine_self('09:40首扫自审七查') and r.routine_self('23:00轮自审七查')
+assert not r.routine_self('复审员观察:七查漏了') and not r.routine_self('轻扫漏建:自审七查未覆盖')
+EOF2
+# ── w49s1_1205(周报 W49 脚本层①):隔夜补射程窗口起点 08:00→05:00,07:00 轻扫也把前晚 23:00 轮建的题纳入射程 ──
+_ov=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,datetime as d
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+m=d.datetime(2026,12,5,7,5).timestamp()*1000
+a=t.out_of_scope({'id':1,'created_at':'2026-12-04 22:50:00'},'改归因','',m) is None
+b=t.out_of_scope({'id':2,'created_at':'2026-12-04 21:00:00'},'改归因','',m) is not None
+c=t.out_of_scope({'id':3,'created_at':'2026-12-04 22:35:00'},'改归因','',d.datetime(2026,12,5,12,30).timestamp()*1000) is not None
+print(a,b,c)")
+_OV=$(mktemp -d); printf '%s' '{"total":1,"topics":[{"id":7101,"domain":"crypto","title":"X 24小时涨60%","keywords":"X","status":0,"created_at":"2026-12-04 22:50:00"}]}' > "$_OV/b0.json"
+_ovl=$(TS_NOW_UTC=2026-12-04T23:05 QUOTES_JSON=/dev/null "$D/b0-audit.sh" "$_OV/b0.json" --since 0 2>&1 | sed -n '/隔夜补射程/,/^$/p'); rm -rf "$_OV"
+n=$((n+1)); { [ "$_ov" = "True True True" ] && echo "$_ovl" | grep -q 7101; } || { echo "❌ w49s1_1205[隔夜射程05:00]: 07:05 应把前晚 22:50 建的题纳入射程(topic/lint 同口径),12:30 窗外照拦;得 $_ov | $_ovl"; fail=$((fail+1)); }
+# ── w49s2_1205(周报 W49 脚本层②):盘前涨跌分母＝前一常规交易日收盘;用了前前日收盘(长桥顶层 prev_close)拦 ──
+_pm=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+ref=lambda k:{'QBTS':20.0,'NVDA':180.0}[k]
+a=t.premarket_denom('tradfi',['QBTS盘前=23.6/20.0'],ref=ref) is None
+b=(t.premarket_denom('tradfi',['QBTS盘前=23.6/18.0'],ref=ref) or ('',))[0]=='FAIL'
+c=t.premarket_denom('tradfi',['QBTS盘前=23.6/18.0'],'豁免盘前分母:停牌复牌',ref=ref) is None
+d=t.premarket_denom('tradfi',['QBTS=23.6/18.0'],ref=ref) is None and t.premarket_denom('crypto',['QBTS盘前=23.6/18.0'],ref=ref) is None
+def bad(k): raise OSError('net')
+e=(t.premarket_denom('tradfi',['NVDA盘前=170/180'],ref=bad) or ('',))[0]=='WARN'
+print(a,b,c,d,e)")
+n=$((n+1)); [ "$_pm" = "True True True True True" ] || { echo "❌ w49s2_1205[盘前分母]: 分母≠前一交易日收盘应拦、豁免放行、非盘前/非tradfi不查、取不到数只提示;得 $_pm"; fail=$((fail+1)); }
+# ── w49s3_1205(周报 W49 脚本层③):原油关口以 OKX 永续为主、Yahoo 交叉——只 Yahoo 破(换月串价,10000004256 布油 90)不计 ──
+_OK=$(mktemp); python3 - "$_OK" <<'PYEOF'
+import json,sys
+def k(n,base_lo,base_hi,ref_close,last_lo,last_hi):
+    r=[[1790000000000+i*86400000,'0',str(base_hi),str(base_lo),str((base_lo+base_hi)/2)] for i in range(n)]
+    r[-3][4]=str(ref_close); r[-1][3]=str(last_lo); r[-1][2]=str(last_hi); return r
+json.dump({'BZ=F':k(63,90.2,99,91.6,89.8,92.0),        # Yahoo:破90且创新低
+           'okx:BZ=F':k(63,90.2,99,91.5,90.09,92.0),   # OKX:最低 90.09 没破 → 不报,进 BLIND
+           'CL=F':k(63,81.0,95,82.0,81.5,83.0),        # Yahoo:没破
+           'okx:CL=F':k(63,80.5,95,82.0,79.6,83.0)},   # OKX:破80且创新低 → 报
+          open(sys.argv[1],'w'))
+PYEOF
+_oc=$(cd "$D" && COVERAGE_MACRO_KLINES="$_OK" python3 -W ignore -c "
+import importlib.util as u;s=u.spec_from_file_location('c','coverage.py');c=u.module_from_spec(s);s.loader.exec_module(c)
+m=[(a,b,int(lv)) for a,b,lv,_,_ in c.macro_milestones() if a in ('CL=F','BZ=F')]
+print(m, any('BZ=F 只有 Yahoo' in x for x in c.BLIND))"); rm -f "$_OK"
+n=$((n+1)); [ "$_oc" = "[('CL=F', '新低', 80)] True" ] || { echo "❌ w49s3_1205[原油关口OKX为主]: 只 Yahoo 破的不计并进 BLIND、OKX 破的报;得 $_oc"; fail=$((fail+1)); }
+# ── w49s45_1205(周报 W49 脚本层④⑤):超大盘股 ≥3% 以缺诱因撤须写两个已查源;撤前标题被系统改写 → 回显新旧标题并拦 ──
+_MG=$(mktemp -d); printf '%s' '{"as_of":"2099-01-01","floor_pct":3,"names":{"SPCX":["SpaceX"],"NVDA":["英伟达"]}}' > "$_MG/m.json"
+printf '%s' '{"fetched_at":"2099-01-01T00:00:00","topics":[{"id":501,"title":"旧标题 MSTR跌5%"},{"id":502,"title":"同一标题"}]}' > "$_MG/b0.json"
+_mg=$(cd "$D" && MEGACAP_JSON="$_MG/m.json" python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+T={'id':1,'domain':'tradfi','title':'SpaceX获国防部大单，SPCX涨4.2%','keywords':'SPCX'}
+a=t.megacap_cull('缺诱因-未达线',T,'') is not None
+b=t.megacap_cull('缺诱因-未达线',T,'诱因已查:路透,彭博') is None
+c=t.megacap_cull('缺诱因-未达线',dict(T,title='SPCX涨2.1%'),'') is None and t.megacap_cull('重复-同标的',T,'') is None
+d=t.megacap_cull('缺诱因-未达线',dict(T,title='Rocket Lab涨4.2%',keywords='RKLB'),'') is None
+e=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'','$_MG/b0.json') is not None
+f=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'按现标题判:两条都缺诱因','$_MG/b0.json') is None
+g=t.cull_title_drift({'id':502,'title':'同一标题'},'','$_MG/b0.json') is None and t.cull_title_drift({'id':503,'title':'x'},'','$_MG/b0.json') is None
+print(a,b,c,d,e,f,g)"); rm -rf "$_MG"
+n=$((n+1)); [ "$_mg" = "True True True True True True True" ] || { echo "❌ w49s45_1205[超大盘撤题护栏/撤前标题漂移]: 得 $_mg"; fail=$((fail+1)); }
+# ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(50% 线上 3pp/10% 线上 1pp 内)须先复测 ──
+_nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+a=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨51%','') is not None
+b=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨51%','复测:+51.2%/+50.8%') is None
+c=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨58%','') is None and t.near_line_create('有诱因-多源','crypto','FIGHT 24小时涨51%','') is None
+d=t.near_line_create('纯行情-A定则','tradfi','XYZ涨10.4%','') is not None and t.near_line_create('纯行情-A定则','tradfi','XYZ涨11.2%','') is None
+print(a,b,c,d)")
+n=$((n+1)); [ "$_nl" = "True True True True" ] || { echo "❌ w49s6_1205[贴线建题复测]: 得 $_nl"; fail=$((fail+1)); }
+# ── w49s7_1205(周报 W49 脚本层⑦):群卡片零挑战提示不再写已废的「连续 3 轮进周报置顶」,改指 Q24 埋雷回放 ──
+n=$((n+1)); { ! grep -q '进周报置顶' "$D/lark-push.py" && grep -q '埋雷回放题（Q24）' "$D/lark-push.py"; } || { echo "❌ w49s7_1205[卡片文案]: lark-push 零挑战提示应指 Q24 埋雷回放"; fail=$((fail+1)); }
+# ── w49s8_1205(周报 W49 脚本层⑧):金十单独判断更——平日 >90 分钟进熔断 degraded,恢复写回 ok,状态没变不重复写 ──
+_jc=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('c','coverage.py');c=u.module_from_spec(s);s.loader.exec_module(c)
+calls=[]; run=lambda a: calls.append(a[1:3])
+now=1796616000   # 2026-12-07 周一 04:00 UTC
+a=c.jin10_circuit('2026-12-07T02:00:00+00:00',now,'ok',run)=='degraded'
+b=c.jin10_circuit('2026-12-07T02:00:00+00:00',now,'degraded',run) is None
+d=c.jin10_circuit('2026-12-07T03:50:00+00:00',now,'degraded',run)=='ok'
+e=c.jin10_circuit('2026-12-06T02:00:00+00:00',1796529600,'ok',run) is None   # 周日 02:00→04:00 UTC 120 分钟<180 不报
+print(a,b,d,e,calls)")
+n=$((n+1)); [ "$_jc" = "True True True True [['金十快讯', 'degraded'], ['金十快讯', 'ok']]" ] || { echo "❌ w49s8_1205[金十熔断]: 得 $_jc"; fail=$((fail+1)); }
+# ── q158_1206(v3.7.53 W49 Q1/Q5/Q8):事件题「报X」可写「几无反应」;群卡资格线不再问「是否开定时」;美股主体只写 ticker ──
+_q8=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+def L(n,f):
+    s=u.spec_from_file_location(n,f);m=u.module_from_spec(s);s.loader.exec_module(m);return m
+t=L('t','topic.py');l=L('l','lint.py')
+w=lambda x:any(g=='价格腿只有报价' for _,g,_,_ in l.lint_title(x,'tradfi'))
+a=w('日美财长同意密切协调汇率，日元报160.7') and not w('日美财长同意密切协调汇率，日元报160.7几无反应')
+b=t.us_ticker_missing('tradfi','Bloom Energy获大单涨12%','BE,Bloom Energy') is not None
+c=t.us_ticker_missing('tradfi','获大单，BE涨12%','BE') is None and t.us_ticker_missing('tradfi','台积电涨5%','TSM') is None
+d=t.us_ticker_missing('tradfi','标普500指数收跌1.2%','SPX') is None and t.us_ticker_missing('tradfi','Bloom Energy获大单涨12%','BE','非美股主体:x') is None
+e=t.us_ticker_missing('crypto','Bloom涨12%','BLOOM') is None
+print(a,b,c,d,e)")
+n=$((n+1)); { [ "$_q8" = "True True True True True" ] && ! grep -q '是否开定时任务' "$D/lark-push.py"; } || { echo "❌ q158_1206[Q1/Q5/Q8]: 得 $_q8"; fail=$((fail+1)); }
+# ── q29_1205:撤因码拆「撤对码偏」(🟢 只统计)与「撤错」(照常计重犯);先恢复再按正确码重撤算码偏 ──
+n=$((n+1)); python3 - <<'EOF2' || { echo "❌ q29_1205[撤因码拆类]: 撤结论不变→·撤对码偏(不计重犯),撤结论被推翻→·撤错,其余留原类"; fail=$((fail+1)); }
+import sys, os; sys.path.insert(0, os.path.expanduser('~/.trend-scout')); import retro as r
+def mk(i, cls, text): return dict(ts=1796000000000 + i, eid='e%d' % i, cls=cls, tid=str(14000 + i), text=text, src='复审员', day='2026-12-05')
+E = {x['eid']: x for x in [
+    mk(1, '复审挑战·撤因码', '成立:撤题本身对(方向反转),rc应记「反转错向」不是「已证伪」'),
+    mk(2, '复审挑战·撤因码', '成立(仅rc):应记 缺诱因-未达线,我记成了 缺价格腿'),
+    mk(3, '复审挑战·撤因码', '成立:撤因码不对;先恢复再按真实撤因重撤'),
+    mk(4, '复审挑战·撤因码', '复审员挑战成立,撤错已恢复:核不了不在三类内'),
+    mk(5, '复审挑战·撤因码', '成立:四查成交额✓,应留;当场恢复并改24h口径'),
+    mk(6, '复审挑战·撤因码', '成立:已update标题为X(rc 改归因)'),
+    mk(7, '复审挑战·撤因码', '成立:撤结论不变'),
+]}
+r.rc_split(E, {'e7': '复审挑战·撤因码'})
+c = {k: v['cls'] for k, v in E.items()}
+assert c['e1'] == c['e2'] == c['e3'] == '复审挑战·撤因码·撤对码偏', c
+assert c['e4'] == c['e5'] == '复审挑战·撤因码·撤错', c
+assert c['e6'] == '复审挑战·撤因码' and c['e7'] == '复审挑战·撤因码', c   # 改题 rc 留原类;人工 tag 过的不动
+fx = [dict(ts=1795000000000, layer='脚本', desc='x')]
+assert r.relapses('复审挑战·撤因码·撤对码偏', fx, E, now=1796000100000) == []
+assert len(r.relapses('复审挑战·撤因码·撤错', fx, E, now=1796000100000)) == 2
+EOF2
 # ── retro1201:收尾顺序锁——checklist verify 要求本轮复审 PASS 且晚于最后写操作、看板待审=0 ──
 _CO=$(mktemp -d); _ct=9999999990000
 _mk(){ { echo "# mode=刷新 ts=$_ct src=channels.json"; printf 'B0console\t✅(1)\n'; } > "$_CO/c.tsv"; }
@@ -3001,8 +3128,8 @@ n=$((n+1)); [ "$_m1 $_m2" = "首扫 刷新" ] || { echo "❌ light1203b: 当天�
 printf '1000000000000\n' > "$_LT/r.txt"
 _wh=$(cd "$D" && REFRESH_FILE="$_LT/r.txt" python3 -c "
 import digest as g;L=1000000000000;H=3600000
-print(g.window_hours('首扫',L),g.window_hours('刷新',L),g.window_hours('轻扫',L+8*H-60000),g.window_hours('轻扫',L+H),g.window_hours('轻扫',L+30*H))" 2>&1)
-n=$((n+1)); [ "$_wh" = "24 4 8 4 12" ] || { echo "❌ light1203c: digest 窗口应为 24 4 8 4 12,得 $_wh"; fail=$((fail+1)); }
+print(g.window_hours('首扫',L),g.window_hours('刷新',L),g.window_hours('轻扫',L+8*H-60000),g.window_hours('轻扫',L+H),g.window_hours('轻扫',L+30*H),g.window_hours('刷新',L+7*H),g.window_hours('刷新',L+4*H+45*60000))" 2>&1)
+n=$((n+1)); [ "$_wh" = "24 4 8 4 12 7 5" ] || { echo "❌ light1203c/q2_1206: digest 窗口应为 24 4 8 4 12 7 5(刷新也按距上一轮收尾夹 4–12h),得 $_wh"; fail=$((fail+1)); }
 printf '# mode=首扫 ts=%s src=x\nB0\tTODO\n' "$(( $(date +%s)000 - 1800000 ))" > "$_LT/busy.tsv"
 CHECKLIST="$_LT/busy.tsv" CHECKLOG="$_LT/l.tsv" "$D/checklist.sh" start 轻扫 >/dev/null 2>&1; _b1=$?
 printf '# mode=首扫 ts=%s src=x\nB0\tTODO\n' "$(( $(date +%s)000 - 9000000 ))" > "$_LT/old.tsv"

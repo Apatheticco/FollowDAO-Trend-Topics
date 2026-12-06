@@ -34,21 +34,23 @@
 | 品种 | 主调（json） | 降级 |
 |------|-------------|------|
 | 金 | `XAUT`／`PAXG` @crypto | `yahoo_price GC=F`／`GLD` |
-| 油 | `yahoo_price CL=F`（WTI）／`BZ=F`（Brent） | followin `USO/BNO/OIL` ETF（追踪期货，标题须写「油价 ETF」） |
+| 油 | `yahoo_price CL=F`（WTI）／`BZ=F`（Brent）；关口与 60 天新高低以 OKX 永续日线为主、Yahoo 交叉（`BZ=F` 换月串价，只 Yahoo 破的不计，v3.7.52） | followin `USO/BNO/OIL` ETF（追踪期货，标题须写「油价 ETF」） |
 | 美元 | followin `DXY` @tradfi | Yahoo `DX-Y.NYB`（11-07 实测 fmp 限流时可用）→ `DTWEXBGS`@macro／followin `DXUSD` |
 | 美股大盘 | followin `SPY/QQQ/DIA` @tradfi（`spx` 必失败，不再先调） | 长桥 `quote` SPY.US/QQQ.US/DIA.US（指数 .SPX.US/.DJI.US/.NDX.US）；VIX 以 channels.json「美元DXY+SPY/QQQ」行为准：主调 followin tradfi 同批，fmp 限流时走 Yahoo `^VIX`，偶返空、无兜底记 ⚠️ |
 | 国债 | followin macro `DGS10/DGS2`（首扫） | yahoo `^TNX/^TYX` → FRED 直连 `curl https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10`（滞后 1–2 个交易日，只作收盘值，不写「盘中」） |
 | econ 日历 | metrics macro-calendar `date_from=今天 date_to=+5d`（首扫） | — |
 
-- **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11` 用 followin fmp 批（带 `previousClose`，一批 ≤5）或 yahoo。（亚洲存储行与日元通道 10-24 用户定删除，维持不跑。）
+- **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11` 用 followin fmp 批（带 `previousClose`，一批 ≤5）或 yahoo。（亚洲存储行与日元通道不跑；由来→LESSONS「gates 12-06 沉降」）
 - **⚠️ 绝不用裸 `gold`/`oil`/`CL`**（解析成金矿股/Colgate）；`CLUSD` 已废（返回 FRED `DCOILWTICO` 历史值，差 11%）。
-- **期货结算价不用 yahoo 的 `previous_close`**（不随交易日滚动，9/3 晨仍显 9/1 结算）：结算价用 `followin metrics(keywords=["GC=F"], asset_type=tradfi, categories=[market])` 的 `previousClose`；yahoo 只取现价。
+- **期货结算价不用 yahoo 的 `previous_close`**（不随交易日滚动；由来→LESSONS「gates 12-06 沉降」）：结算价用 `followin metrics(keywords=["GC=F"], asset_type=tradfi, categories=[market])` 的 `previousClose`；yahoo 只取现价。
 - **yahoo 两种假数据**：① 偶发返回空对象（无 error 也无 price）——单次空返回先重试 1 次，连续 ≥2 次才算故障；② 亚洲时段「过期收盘复读」——`change` 恰为 0.0 且 `price == previous_close`，此值只能当上日收盘用，写现价必须拿别的源交叉（重试无用）。
-- **earnings**：按 ticker 查最准——`metrics(keywords=[HD,WMT,...], query="next earnings date", asset_type=tradfi)` 返回精确日期＋EPS/营收预期＋上季 surprise＋目标价共识。市场级日历：带 `country=US` 可用但结果可能不全（10-24 复核：返回 partial，单页上限 50，有 next_cursor）。**判任何通道失效前，先读 meta 的 `filters_applied` 与 `pagination`。**
+- **earnings**：按 ticker 查最准——`metrics(keywords=[HD,WMT,...], query="next earnings date", asset_type=tradfi)` 返回精确日期＋EPS/营收预期＋上季 surprise＋目标价共识。市场级日历：带 `country=US` 可用但结果可能不全（返回 partial，单页上限 50，有 next_cursor）。**判任何通道失效前，先读 meta 的 `filters_applied` 与 `pagination`。**
 
 ## 美股分时段取价
 
 主次以 `gate.sh 时段` 四时段表（铁律⓪：长桥 `quote` 为主，followin 15min 为降级）为准，下面只记降级通道的用法与坑：
+
+- **盘前涨跌分母＝前一常规交易日收盘**（长桥 `pre_market.prev_close`）；顶层 `prev_close` 在盘前是前前日收盘（12-03 QBTS 标 +18% 实约 +11%），`topic.py` 用 Yahoo 核、差 >0.5% 拦，确属例外备注写「豁免盘前分母:<理由>」（v3.7.52）。
 
 - **followin 盘前/盘后在 history 叶不在 snapshot 叶**：snapshot 恒为 `regular_inactive`；`metrics(keywords=[X], asset_type=tradfi, categories=[market], query="intraday candles", interval="15min", limit=60)` 返回 05:00–19:45 ET 全时段（**时间戳是 ET**）。最后一根盘后 K 线的 close＝盘后价，自比 regular 收盘（16:00 那根的 open）；16:00 那根的高低点横跨收盘，盘后区间从 16:15 起算。
 - **`tradingview stock_extended_hours`**：一次返回 `pre_market`／`regular`／`post_market` 三段带涨跌幅，核数时作交叉。**美股全休市时段（ET 00:00–04:00＝CST 夏令时 12:00–16:00／冬令时 13:00–17:00）字段错位**：`post_market` 为 null，`pre_market` 装的是上一交易日盘后最后一笔——看 `as_of_utc`，落在上一交易日约 23:59 UTC 的就读作盘后价。
@@ -56,7 +58,7 @@
 
 ## 非美 / 特殊标的
 
-- **A 股**：主＝长桥 `quote`（`.SH/.SZ`）；followin `metrics` 用 `.SS` 也能直查（10-24 复核 `688836.SS` 返回 fmp 现价与前收，旧版「followin 不覆盖 A 股」已过时）。韩 `.KS/.KQ`、日 `.T`、港 `.HK` 同样直查（正股优先，`gate.sh 通道故障`）。
+- **A 股**：主＝长桥 `quote`（`.SH/.SZ`）；followin `metrics` 用 `.SS` 也能直查（由来→LESSONS「gates 12-06 沉降」）。韩 `.KS/.KQ`、日 `.T` 同样直查；港股主＝长桥 `700.HK`，followin `0700.HK` 降级（正股优先，`gate.sh 通道故障`）。
 - **followin `volume`／`volume_24h` 是币数不是美元**：美元成交额＝`volume_24h × 现价`，低价币会错 3 个数量级；`history[].volume` 是单根 K 线的量不是 24h。合约美元成交额直接用 `pct.py bn`。写金额前过量级自洽闸（`gate.sh 数字`：成交额÷市值 >20 倍先当自己算错）。HL 的 `dayNtlVlm` 确为美元。
 
 ## Hyperliquid / Trade.xyz（W-HL 条件通道；触发条件与口径边界 → `scan-playbook.md`「并发编排」W-HL 条）
@@ -73,8 +75,8 @@ curl -s -X POST https://api.hyperliquid.xyz/info -H "Content-Type: application/j
 
 ## 写看板
 
-- 一律 `~/.trend-scout/topic.py create|update|publish|cull|restore|get --id`（用法 `topic.py -h`）；keywords 只收逗号分隔字符串、≤4 个；desc 默认不传，crypto 纯行情 24h 题必传 `--desc`、标题带币安合约成交额（11-21 C，topic.py 拦）。按标题定位的老坑随入口一起作废（案例见 LESSONS）。
-- **系统建题会自己改标题**（行情题数字随行情滚动、已隐藏题也会被改写）：`topic.py cull` 已把撤时标题写进备注。
+- 一律 `~/.trend-scout/topic.py create|update|publish|cull|restore|get --id`（用法 `topic.py -h`）；keywords 只收逗号分隔字符串、≤4 个；desc 写法→`gate.sh 标题样式`「💹」（topic.py 拦）。按标题定位的老坑随入口一起作废（案例见 LESSONS）。
+- **系统建题会自己改标题**（行情题数字随行情滚动、已隐藏题也会被改写）：`topic.py cull` 已把撤时标题写进备注；撤前回显现标题，本轮 B0 标题与现标题不同即拦，按现标题重判后备注写「按现标题判」（v3.7.52）。
 - **系统 keywords 自动切词缺陷**：`ETHERFI` 被切成 `ETHER,FI`，`FI` 命中 Fiserv——处置系统 crypto 题时顺手核有没有被切出两字母噪音段，有就 `topic.py update --keywords` 改掉。
 - **端点 500**：`topic.py create` 整体报 500 而 list/update 正常 → 先 list 探服务在线、再用短标题 create 探一次排除内容；仍 500 就本轮放弃建题，用 `log-action.sh note - 留档 "弃建|<标的>|端点500待补|<日期>"` 留档、下轮补建（11-07 Q16：coverage 只认「弃建|」，写「待建|」会被当漏建卡住 漏=0），不要反复重试。
 - **台账备注**：只经 `topic.py`／`log-action.sh` 写入；备注里不用反引号和 `$`（会被 shell 执行），引用用中文「」。

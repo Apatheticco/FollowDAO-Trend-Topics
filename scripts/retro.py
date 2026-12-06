@@ -245,6 +245,7 @@ def load_errors():
         if e['cls'] == '漏建' and any(d == e['day'] and tk == e['tid'] and ts > e['ts'] for d, tk, ts in caught):
             e['cls'] = '漏建·当轮拦下'
     ds_split(errs, tags)
+    rc_split(errs, tags)
     return errs
 
 
@@ -316,6 +317,27 @@ DS_FIX_MAP = {
 }
 
 
+# v3.7.51(12-05 用户批 Q29):「撤因码」修了 12 次仍重犯,其中多数是撤对了、只是码贴偏——与真撤错混在一类,
+#   真撤错被淹掉。读时按备注拆两类:撤结论不变→「·撤对码偏」(🟢 只进周报统计,不计重犯);撤结论被推翻→「·撤错」(照常计重犯)。
+#   两边都不像的(改题/建题 rc、备注笔误)留原类。「先恢复再按正确码重撤」算码偏,不算撤错。人工 tag 过的不动。
+RC_OK = re.compile(r'结论不变|撤题本身(?:对|成立)|撤的?本身对|撤是对的|仍应撤|重撤|码贴偏|贴偏|贴错|码不对|仅\s*rc|'
+                   r'rc\s*(?:以本|应记|应为|应落)|以本(?:行|条)(?:订正|更正)|撤因应记|撤因(?:[^,，;；。]{0,30})(?:不受影响|不变|仍成立)|不恢复')
+RC_BAD = re.compile(r'不该撤|不应撤|撤错|误撤|应恢复|应留|改判留|撤早了|回滚为\s*status\s*=\s*0|当场恢复')
+RC_SPLIT_OK = '撤对码偏'
+
+
+def rc_split(errs, tags=None):
+    tags = tags or {}
+    for e in errs.values():
+        if e['eid'] in tags or not e['cls'].endswith('·撤因码'):
+            continue
+        t = e['text'] or ''
+        if RC_BAD.search(t) and '重撤' not in t:
+            e['cls'] += '·撤错'
+        elif RC_OK.search(t):
+            e['cls'] += '·' + RC_SPLIT_OK
+
+
 def cmd_collect():
     have = load_errors()
     new = [g for g in gather() if g[1] not in have]
@@ -343,6 +365,7 @@ LEGACY_EXPECTED = ('不加层', '不再加层')
 # 当轮拦下/抽样口径这几类出现越多说明闸越起效,day/prune/week 都不计「修后又犯」(retro1130:week 原来没排除,
 #   周报 ⑨ 把「漏建·当轮拦下×371」列成修后又犯)
 GREEN_CLASSES = ('漏建·当轮拦下', '行情漂移·当轮拦下', '盲审·抽样口径', '下游错标·检测器误报')   # 12-01:检测器判错不是挂错
+GREEN_CLASSES += ('复审挑战·撤因码·撤对码偏', '自审发现·撤因码·撤对码偏')   # v3.7.51 Q29:撤对了只是码贴偏,只进周报统计
 
 
 def expected_since(cls, fx):
@@ -397,7 +420,7 @@ def cmd_fix(a):
     print(f'✔ 已登记修复:{a[0]} → {a[1]}')
 
 
-ROUTINE_RE = re.compile(r'^\s*(?:\d{1,2}-\d{1,2}\s*)?(?:\d{1,2}:\d{2})?\s*轮?\s*自审七查')
+ROUTINE_RE = re.compile(r'^\s*(?:\d{1,2}-\d{1,2}\s*)?(?:\d{1,2}:\d{2})?\s*(?:轮|轻扫|首扫|刷新|完整轮)?\s*自审七查')  # retro1205:「07:00轻扫自审七查」也是例行留痕
 
 
 def routine_self(note):
@@ -455,6 +478,8 @@ def cmd_day(a):
             state = '🟢 真写前工具重读拦下行情漂移(未流出,不计重犯)'
         elif cls == '下游错标·检测器误报':
             state = '🟢 检测器判错(等效代码/生态相关,已登记误报更正),不是挂错'
+        elif cls.endswith('·撤因码·' + RC_SPLIT_OK):
+            state = '🟢 撤题结论对、只是撤因码贴偏(Q29:只进周报统计,不计重犯;多因按 gates 撤因码多因取码条取码)'
         elif cls == '盲审·抽样口径':
             state = '🟢 抽样口径问题,不是生产判错(非我撤/撤后题面被改写/撤因要背景但没附;v3.7.18、v3.7.40 已改出题)'
         elif ex:
@@ -726,6 +751,10 @@ def week(days=7):
 def cmd_week(a):
     n, c, rows = week(int(a[0]) if a else 7)
     print(f'近期错误 {n} 条 / {c} 类;修过的错类 {len(rows)} 个:')
+    _cut = int((time.time() - (int(a[0]) if a else 7) * 86400) * 1000)
+    _rc = collections.Counter(e['cls'].rsplit('·', 1)[1] for e in load_errors().values()
+                              if e['ts'] >= _cut and re.search(r'·撤因码·(?:撤对码偏|撤错)$', e['cls']))
+    print(f"  撤因码(Q29 拆类):撤对码偏 {_rc.get(RC_SPLIT_OK, 0)} 条(只统计,不计重犯)/ 撤错 {_rc.get('撤错', 0)} 条")
     for cls, nf, na, layer in sorted(rows, key=lambda r: -r[2]):
         if layer == '预期':
             print(f"  🟢 {cls}:当轮拦下/预期拦截/工具拦截类,写前拦下不计重犯")
