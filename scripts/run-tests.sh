@@ -3126,10 +3126,13 @@ printf '# mode=首扫 ts=%s src=x\nB0\t✅(1)\n---\n' "$((_t0+9600000))" >> "$_L
 _m2=$(CHECKLOG="$_LT/l.tsv" CHECKLIST_TODAY=2026-12-03 "$D/checklist.sh" mode)
 n=$((n+1)); [ "$_m1 $_m2" = "首扫 刷新" ] || { echo "❌ light1203b: 当天只有轻扫/昨晚刷新应判首扫、有首扫后判刷新,得 $_m1 $_m2"; fail=$((fail+1)); }
 printf '1000000000000\n' > "$_LT/r.txt"
+# 12-06:digest.py 不进 Evose 包(影子试跑中)——沙箱里没有就跳过这条,否则 Evose close 跑回归必挂(发布 2026-12-06a 前实测)
+if [ -f "$D/digest.py" ]; then
 _wh=$(cd "$D" && REFRESH_FILE="$_LT/r.txt" python3 -c "
 import digest as g;L=1000000000000;H=3600000
 print(g.window_hours('首扫',L),g.window_hours('刷新',L),g.window_hours('轻扫',L+8*H-60000),g.window_hours('轻扫',L+H),g.window_hours('轻扫',L+30*H),g.window_hours('刷新',L+7*H),g.window_hours('刷新',L+4*H+45*60000))" 2>&1)
 n=$((n+1)); [ "$_wh" = "24 4 8 4 12 7 5" ] || { echo "❌ light1203c/q2_1206: digest 窗口应为 24 4 8 4 12 7 5(刷新也按距上一轮收尾夹 4–12h),得 $_wh"; fail=$((fail+1)); }
+fi
 printf '# mode=首扫 ts=%s src=x\nB0\tTODO\n' "$(( $(date +%s)000 - 1800000 ))" > "$_LT/busy.tsv"
 CHECKLIST="$_LT/busy.tsv" CHECKLOG="$_LT/l.tsv" "$D/checklist.sh" start 轻扫 >/dev/null 2>&1; _b1=$?
 printf '# mode=首扫 ts=%s src=x\nB0\tTODO\n' "$(( $(date +%s)000 - 9000000 ))" > "$_LT/old.tsv"
