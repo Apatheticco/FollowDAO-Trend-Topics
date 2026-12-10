@@ -24,7 +24,7 @@ import getpass, hashlib, os, re, shutil, sys
 TS = os.environ.get('TS_DIR') or os.path.expanduser('~/.trend-scout')
 MIRROR = os.environ.get('TS_MIRROR') or os.path.expanduser('~/Desktop/FollowDAO-Trend-Topics/scripts')
 
-CONFIGS = ['channels.json', 'contracts.json', 'majors.json', 'megacap.json', 'weights.json', 'scatter-watch.json', 'user-pinned-checks.tsv']   # 12-05 加用户亲定门槛清单
+CONFIGS = ['channels.json', 'contracts.json', 'majors.json', 'megacap.json', 'bigcap.json', 'weights.json', 'scatter-watch.json', 'user-pinned-checks.tsv']   # 12-05 加用户亲定门槛清单
 NOT_MIRRORED = {
     'run-auto.sh': '休眠的本机定时启动器,里面写死本机用户目录',
     'lark.json': '飞书群号与人员 id——仓库是公开的',

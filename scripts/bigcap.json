@@ -1,0 +1,216 @@
+{
+  "_doc": "知名大公司名单(12-09 用户定 B):有实在直接诱因的单名涨跌门槛分三档——市值前10(megacap.json)3%;本名单(市值≥2000亿美元、不含前10)5%;其余单名 8%。topic.tradfi_floor 读本文件;as_of 超 14 天提示复核,周六周报时与 megacap.json 一起按实测市值刷新。",
+  "as_of": "2026-12-09",
+  "source": "followin metrics market(fmp marketCap),美股按 12-08 收盘;三星/SK海力士按韩元、腾讯按港元折美元(1450 KRW、7.78 HKD)",
+  "cut": "≥2000亿美元。刚好在线下的:MCD 1999亿、SHOP 1941亿、PEP 1868亿、ABT 1865亿、KLAC 1820亿、NVO 1811亿、TMUS 1751亿、QCOM 1677亿、SONY 1543亿、ISRG 1467亿、CRM 1459亿;SNPS 806亿。未取到:BX、MUFG",
+  "floor_pct": 5,
+  "other_pct": 8,
+  "names": {
+    "LLY": [
+      "礼来",
+      "Eli Lilly"
+    ],
+    "BRK-B": [
+      "BRK.B",
+      "BRK-A",
+      "伯克希尔",
+      "Berkshire"
+    ],
+    "WMT": [
+      "沃尔玛",
+      "Walmart"
+    ],
+    "JPM": [
+      "摩根大通",
+      "JPMorgan"
+    ],
+    "V": [
+      "Visa"
+    ],
+    "005930.KS": [
+      "三星电子",
+      "Samsung Electronics"
+    ],
+    "MU": [
+      "美光",
+      "Micron"
+    ],
+    "AMD": [
+      "超威半导体",
+      "Advanced Micro Devices"
+    ],
+    "XOM": [
+      "埃克森美孚",
+      "ExxonMobil",
+      "Exxon"
+    ],
+    "JNJ": [
+      "强生",
+      "Johnson & Johnson"
+    ],
+    "000660.KS": [
+      "SK海力士",
+      "SK hynix",
+      "SK Hynix",
+      "SKHYNIX"
+    ],
+    "MA": [
+      "万事达",
+      "Mastercard"
+    ],
+    "ABBV": [
+      "艾伯维",
+      "AbbVie"
+    ],
+    "ASML": [
+      "阿斯麦"
+    ],
+    "COST": [
+      "好市多",
+      "Costco"
+    ],
+    "CSCO": [
+      "思科",
+      "Cisco"
+    ],
+    "PLTR": [
+      "Palantir"
+    ],
+    "KO": [
+      "可口可乐",
+      "Coca-Cola"
+    ],
+    "CVX": [
+      "雪佛龙",
+      "Chevron"
+    ],
+    "PG": [
+      "宝洁",
+      "Procter"
+    ],
+    "0700.HK": [
+      "腾讯",
+      "Tencent",
+      "TCEHY"
+    ],
+    "HD": [
+      "家得宝",
+      "Home Depot"
+    ],
+    "GE": [
+      "GE航空",
+      "GE Aerospace"
+    ],
+    "RHHBY": [
+      "罗氏",
+      "Roche"
+    ],
+    "UNH": [
+      "联合健康",
+      "UnitedHealth"
+    ],
+    "BAC": [
+      "美国银行",
+      "Bank of America"
+    ],
+    "ORCL": [
+      "甲骨文",
+      "Oracle"
+    ],
+    "NVS": [
+      "诺华",
+      "Novartis"
+    ],
+    "INTC": [
+      "英特尔",
+      "Intel"
+    ],
+    "PM": [
+      "菲利普莫里斯",
+      "Philip Morris"
+    ],
+    "AZN": [
+      "阿斯利康",
+      "AstraZeneca"
+    ],
+    "HSBC": [
+      "汇丰",
+      "0005.HK"
+    ],
+    "RTX": [
+      "雷神技术",
+      "RTX Corp"
+    ],
+    "IBM": [],
+    "MS": [
+      "摩根士丹利",
+      "大摩",
+      "Morgan Stanley"
+    ],
+    "NSRGY": [
+      "雀巢",
+      "Nestle",
+      "Nestlé"
+    ],
+    "CAT": [
+      "卡特彼勒",
+      "Caterpillar"
+    ],
+    "TXN": [
+      "德州仪器",
+      "Texas Instruments"
+    ],
+    "AMAT": [
+      "应用材料",
+      "Applied Materials"
+    ],
+    "TM": [
+      "丰田",
+      "Toyota"
+    ],
+    "ANET": [
+      "Arista"
+    ],
+    "NFLX": [
+      "奈飞",
+      "网飞",
+      "Netflix"
+    ],
+    "SAP": [
+      "SAP SE"
+    ],
+    "WFC": [
+      "富国银行",
+      "Wells Fargo"
+    ],
+    "LIN": [
+      "林德",
+      "Linde"
+    ],
+    "LRCX": [
+      "泛林",
+      "Lam Research"
+    ],
+    "GS": [
+      "高盛",
+      "Goldman"
+    ],
+    "DIS": [
+      "迪士尼",
+      "Disney"
+    ],
+    "BABA": [
+      "阿里巴巴",
+      "Alibaba",
+      "9988.HK"
+    ],
+    "LVMUY": [
+      "LVMH",
+      "路威酩轩"
+    ],
+    "AXP": [
+      "美国运通",
+      "American Express"
+    ]
+  }
+}

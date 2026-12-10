@@ -60,11 +60,23 @@ def streak(ts):
     return n
 
 
+FIX_WIN_MS = 30 * 60 * 1000
+
+
 def last_action(rs, tid, before=None):
+    """retro1209:20:00 轮复审员连续 3 次 0/2 —— 题库取到的是「状态修正」(建题后推上线,无标题无判据)和
+    「按挑战改好的那一步」(10000003309 改归因,备注就写着挑战成立),答案却记「处置有误」,复审员判 OK 反而是对的。
+    现在跳过 状态修正 行;before 给定(=挑战 note 时刻)时,再跳过 note 前 30 分钟内备注提到挑战/复审的改正动作,取被挑战的原处置。"""
     best = None
     for c in rs:
-        if c[2] == tid and c[1] in ('create', 'cull', 'update', 'publish', 'restore') and (before is None or int(c[0]) < before):
-            best = c
+        if c[2] != tid or c[1] not in ('create', 'cull', 'update', 'publish', 'restore') or c[3] == '状态修正':
+            continue
+        if before is not None:
+            if int(c[0]) >= before:
+                continue
+            if before - int(c[0]) <= FIX_WIN_MS and re.search(r'挑战|复审', c[4] or ''):
+                continue
+        best = c
     return best
 
 

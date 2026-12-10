@@ -27,7 +27,7 @@ for id in $MY_IDS; do grep -q "$id" "$F" || { echo "❌ 复审员未覆盖: $id"
 # v3.7.20(11-02):干轮也要归档——原先这里 exit 0 在尾部 cp 之前,reports/review-<ts>.md 不存在,Evose challenges 找不到就停下
 #   (11-02 11:20 演练看门一那轮全弃建、0 写操作,复审交回后整轮卡死 57 分钟,看门三接手又撞一次)
 RD="${REPORTS_DIR:-$HOME/.trend-scout/reports}"; mkdir -p "$RD"
-archive(){ cp "$F" "$RD/review-$TS.md" && touch "$RD/review-$TS.md" && echo "📁 已归档 $RD/review-$TS.md(供 lark-push 对账)"; }
+archive(){ { [ "$(cd "$(dirname "$F")" && pwd)/$(basename "$F")" = "$RD/review-$TS.md" ] || cp "$F" "$RD/review-$TS.md"; } && touch "$RD/review-$TS.md" && echo "📁 已归档 $RD/review-$TS.md(供 lark-push 对账)"; }
 [ "$TOTAL" -eq 0 ] && { echo "⚠️ 该时间窗无写操作"; log PASS "干轮无写操作"; archive; exit 0; }
 if [ "$MISS" -gt 0 ]; then echo "🚨 复审覆盖不全($MISS/$TOTAL 缺失)——重跑复审员补审,不得出报告"; log FAIL "覆盖不全 $MISS/$TOTAL"; exit 1; fi
 
@@ -139,8 +139,16 @@ SUS=$(grep -E "^[0-9]+\|(挑战|处置有误)\|" "$F" | grep -cE "准确|贴切|
 [ "${SUS:-0}" -gt 0 ] && echo "⚠️ 裁决词存疑 $SUS 行:判「挑战/处置有误」但理由含肯定词(准确/贴切/成立/确实/正确)——逐行复核它到底反对什么,别当成真分歧落账(v3.0.9)"
 # Q24:有回放题答案就核召回——已知判错一条没抓到或缺 R 行 → FAIL
 _RP=$(REPORTS_DIR="$RD" python3 "$(dirname "$0")/replay.py" check "$TS" "$F" 2>&1); _rc=$?
-echo "$_RP"
-[ "$_rc" -eq 0 ] || { log FAIL "埋雷回放不过"; exit 1; }
+# retro1207:复审员自检(没传 REVIEW_TOOL_USES)时不公布召回——12-07 23:4x 轮复审员看到「已知判错 0/2」后才回头改判 R1/R4,回放失去检验力。
+#   自检只核 R 行齐不齐;召回结果只在主进程终验(传 REVIEW_TOOL_USES)时打印并判定。
+if [ -z "${REVIEW_TOOL_USES:-}" ] && echo "$_RP" | grep -q "埋雷回放"; then
+  _ML=$(echo "$_RP" | sed -n 's/.*缺行 \([0-9][0-9]*\).*/\1/p' | head -1)
+  if [ "${_ML:-0}" -gt 0 ]; then echo "🚨 回放题缺 R 行 $_ML 条——每条回放题都要出一行 R<k>|处置OK 或 处置有误|理由"; log FAIL "回放缺行"; exit 1; fi
+  echo "⏳ 埋雷回放:R 行已齐;召回由主进程终验判定(自检时不公布)"
+else
+  echo "$_RP"
+  [ "$_rc" -eq 0 ] || { log FAIL "埋雷回放不过"; exit 1; }
+fi
 echo "✅ 复审覆盖完整($TOTAL/$TOTAL)｜台账自取 $L_TOT 行(note $L_NOTE)✔｜抽样自检 $NS 条 ✔"; log PASS "覆盖 $TOTAL 台账 $L_TOT/note$L_NOTE 抽样 $NS"
 # v3.3.9 PASS 即归档:lark-push.py 只认 reports/review-* 作复审产物,而复审员输出常落在 /tmp。
 #   09-03 16:41 之后 reports/ 再无 review-* 文件,于是**每张卡片都写「🚨 复审 未跑」**,而实际每轮都审了、这里都 PASS 了——

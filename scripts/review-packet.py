@@ -78,7 +78,7 @@ def title_drift(rs, tol=10.0):
             if mx and mt and '币安合约成交' in t:
                 x = float(mx.group(1))
                 tv = float(mt.group(2)) * (1 if mt.group(1) == '涨' else -1)
-                if tv * x > 0 and abs(x) >= float(os.environ.get('TS_CRYPTO_LINE', '50')):   # 11-06 用户定 crypto 纯行情线 30→50
+                if tv * x > 0 and abs(x) >= float(os.environ.get('TS_CRYPTO_LINE', '60')):   # 11-06 用户定 crypto 纯行情线 30→50;12-09 50→60
                     continue
             out.append(f'  {tid}「{t}」:{msg}')
     return out
@@ -136,7 +136,7 @@ def main():
                  + ' / '.join(k.split('|', 2)[0] for k in nosect))
     drift = title_drift(rs)
     if drift and not a.ack_drift:
-        sys.exit('🚨 本轮建/改的币题标题与币安现读差 ≥10 个百分点(纯行情题只拦跌破50%线(11-06 由30%上调)或方向反转,11-03用户定同向过线不动),送审前先处置'
+        sys.exit('🚨 本轮建/改的币题标题与币安现读差 ≥10 个百分点(纯行情题只拦跌破60%线(11-06 30→50,12-09 50→60)或方向反转,11-03用户定同向过线不动),送审前先处置'
                  '(11-01 13763 ESPORTS 建题 70% 几分钟后回落 59% 被复审员抓到):\n' + '\n'.join(drift) +
                  '\n确属不改(如已出射程)加 --ack-drift "<说明>"')
     tb = b0_titles()

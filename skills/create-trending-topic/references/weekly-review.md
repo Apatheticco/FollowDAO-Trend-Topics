@@ -9,7 +9,7 @@
 ~/.trend-scout/blind-audit.py sample          # ⓪ 每周盲审抽 20 题（v3.7.1，资格线第①条的数据来源）；12-01 起不整批发群，改由每天 §0 `post --chunk` 发一组（≤4 题；12-05 起只在有人在场的轮次/会话发，定时轮不发）
 ~/.trend-scout/eval.sh weekly                 # ⓪b 判断层回放（12-01）：跑盲审题库记分（eval-scores.tsv 看曲线），再重建题库收进新答的盲审与复审推翻的题；题库变了把批准命令发给用户（回放工具的保护闸只认用户本人批准）
 ~/.trend-scout/lark-push.py weekly --prepare      # ① 第 0 层机器算数落盘 reports/weekly-<起>_<止>.md
-#   ②c 超大盘名单刷新（v3.7.27）：按实测市值（followin metrics 取 marketCap）复核 ~/.trend-scout/megacap.json 的前 10 名，改名单同时改 as_of；同时按 CoinGecko 市值前 30 刷新 ~/.trend-scout/weights.json 的 major_coins（去掉稳定币/平台币后取前 20，另留 USDT/USDC；改了同时改 major_coins_as_of，v3.7.30）
+#   ②c 超大盘名单刷新（v3.7.27）：按实测市值（followin metrics 取 marketCap）复核 ~/.trend-scout/megacap.json 的前 10 名，改名单同时改 as_of；同一批数据刷新 ~/.trend-scout/bigcap.json（市值 ≥2000 亿美元、不含前 10；12-09 用户定 B）的进出名单与 as_of；同时按 CoinGecko 市值前 30 刷新 ~/.trend-scout/weights.json 的 major_coins（去掉稳定币/平台币后取前 20，另留 USDT/USDC；改了同时改 major_coins_as_of，v3.7.30）
 #   —— 定时轮做到这里为止（⓪ ⓪b ① ②c 备料）；以下 ② ②b ③ ④ 由有人在场的会话做 ——
 #   ② 人做第 4 步「规则卫生」＋第 5 步「四问梳理＋行数体检」，追加到①的文件（段名逐字：## 规则卫生 / ## ① 过期 / ## ② 矛盾 / ## ③ 被实践推翻 / ## ④ 冗余 / ## 行数体检；末尾「排序建议」或「规则集本周无梳理项」）
 #   ②b 存量全审：全量在线题逐条过闸（gate.sh 存量全审），处置照常 topic.py 落账

@@ -31,6 +31,7 @@ export WEIGHTS_TIER="$(mktemp)"
 _WT_PROD="$D/weights-tier.tsv"; _WT0=$(wc -l < "$_WT_PROD" 2>/dev/null | tr -d ' '); _WT0=${_WT0:-0}
 _CU_PROD="$D/card-usage.tsv"; _CU0=$({ wc -l < "$_CU_PROD"; } 2>/dev/null | tr -d ' '); _CU0=${_CU0:-0}
 export TS_VOL_AMP=15   # 11-06:旧用例按豁免②15%写;新值50由 volamp1106 用例验
+export TS_TRADFI_OTHER=5   # 12-09:旧用例夹具按「有诱因单名 5%」写;新三档(其余 8%)由 bigcap1209 用例在未设该变量时单独验
 export TS_CRYPTO_LINE=30   # 11-06:旧用例夹具按 crypto 30% 线写;新线 50% 由 line50-1106 用例在未设该变量时单独验
 fail=0; n=0; skip=0; skipmsg=''
 while IFS=$'\t' read -r title dom exp; do
@@ -303,6 +304,17 @@ printf 'LEDGER=3|1|11001,11002\nAUDITED=2\nSAMPLED=11001,11002\n11001|处置OK|�
 n=$((n+1)); ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/q24nosrc.txt" >/dev/null 2>&1 && { echo "❌ review-verify(Q24): 自检无检索源/时刻应不计数而 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); REVIEW_TOOL_USES=3 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 && { echo "❌ review-verify(Q24): 工具调用 3 次 < 4+1 应 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); REVIEW_TOOL_USES=9 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 || { echo "❌ review-verify(Q24): 工具调用 9 次应 PASS"; fail=$((fail+1)); }
+# retro1209b(23:00 轮):复审员把输出直接写在 reports/review-<ts>.md 时,尾部归档 cp 到自身报「identical」→ 退出码 1,终验误判失败
+n=$((n+1)); mkdir -p "$TR/reports"; cp "$TR/ok.txt" "$TR/reports/review-$T0.md"; REVIEW_TOOL_USES=9 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/reports/review-$T0.md" >/dev/null 2>&1 || { echo "❌ review-verify(retro1209b): 输出文件就在归档位置时不得因 cp 到自身而 FAIL"; fail=$((fail+1)); }
+# retro1207:复审员自检(不传 REVIEW_TOOL_USES)不公布回放召回,只核 R 行齐;终验才判召回(12-07 复审员看到「已知判错 0/2」后回头改判)
+mkdir -p "$TR/rp1207"; python3 -c "import sys,json;sys.path.insert(0,'$D');import replay as r
+json.dump({'ts':'$T0','key':{'R1':r.h('$T0','R1','处置有误'),'R2':r.h('$T0','R2','处置OK')}},open('$TR/rp1207/$T0.json','w'))"
+{ cat "$TR/ok.txt"; printf 'R1|处置OK|漏判\nR2|处置OK|对\n'; } > "$TR/rpmiss.txt"
+{ cat "$TR/ok.txt"; printf 'R1|处置OK|漏判\n'; } > "$TR/rpline.txt"
+n=$((n+1)); _o=$(ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp1207" "$D/review-verify.sh" "$T0" "$TR/rpmiss.txt" 2>&1); _g=$?
+{ [ "$_g" = 0 ] && ! echo "$_o" | grep -q "已知判错"; } || { echo "❌ review-verify(retro1207): 自检时不该公布/判定回放召回"; fail=$((fail+1)); }
+n=$((n+1)); ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp1207" "$D/review-verify.sh" "$T0" "$TR/rpline.txt" >/dev/null 2>&1 && { echo "❌ review-verify(retro1207): 自检时缺 R 行应 FAIL"; fail=$((fail+1)); }
+n=$((n+1)); REVIEW_TOOL_USES=9 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp1207" "$D/review-verify.sh" "$T0" "$TR/rpmiss.txt" >/dev/null 2>&1 && { echo "❌ review-verify(retro1207): 终验漏抓已知判错应 FAIL"; fail=$((fail+1)); }
 # q4_1206(v3.7.53 W49 Q4):门槛 4+⌈N/2⌉→4+N;ok.txt 抽样 2 条,旧门槛 5 次能过、新门槛要 6 次
 n=$((n+1)); REVIEW_TOOL_USES=5 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 && { echo "❌ review-verify(q4_1206): 抽样 2 条、工具调用 5 次 < 4+2 应 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); REVIEW_TOOL_USES=6 ACTIONS="$TR/a.tsv" RVLOG="$TR/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$TR/rp" "$D/review-verify.sh" "$T0" "$TR/ok.txt" >/dev/null 2>&1 || { echo "❌ review-verify(q4_1206): 抽样 2 条、工具调用 6 次应 PASS"; fail=$((fail+1)); }
@@ -319,6 +331,16 @@ _ans 处置有误 处置OK > "$RPD/good.txt"; _ans 处置OK 处置OK > "$RPD/bli
 n=$((n+1)); ACTIONS="$RPD/a.tsv" REPLAY_DIR="$RPD/k" python3 "$D/replay.py" check "$RT" "$RPD/good.txt" >/dev/null || { echo "❌ replay(Q24): 已知判错全抓到应 PASS"; fail=$((fail+1)); }
 n=$((n+1)); ACTIONS="$RPD/a.tsv" REPLAY_DIR="$RPD/k" python3 "$D/replay.py" check "$RT" "$RPD/blind.txt" >/dev/null && { echo "❌ replay(Q24): 已知判错一条没抓到应 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); ACTIONS="$RPD/a.tsv" REPLAY_DIR="$RPD/k" python3 "$D/replay.py" check "$RT" "$RPD/short.txt" >/dev/null && { echo "❌ replay(Q24): 缺 R 行应 FAIL"; fail=$((fail+1)); }
+# retro1209(20:00 轮复审员连续 3 次 0/2 abort):题库曾取「状态修正」行和「按挑战改好的那一步」当已知判错——应取被挑战的原处置
+_RB="$TR/rb1209"; mkdir -p "$_RB"
+{ printf '1700000000100\tcreate\t91001\t有诱因-多源\t借前日诱因\t-→甲唱衰后反弹\n1700000000101\tupdate\t91001\t状态修正\t建题后推status=0\t-\n'
+  printf '1700000000500\tupdate\t91001\t改归因\t判据=复审员挑战成立:改为板块播报\t甲反弹→板块集体收涨\n1700000000501\tnote\t91001\t复审员挑战\t成立:借前日诱因\t-\n'
+  printf '1700000000200\tcreate\t91002\t纯行情-A定则\t备注称撤旧题\t-→乙涨350%%\n1700000000201\tupdate\t91002\t状态修正\t建题后推status=0\t-\n1700000000700\tnote\t91002\t复审员挑战\t成立:备注不实\t-\n'
+  printf '1700000000300\tcreate\t91003\t有诱因-多源\t建丙\t-→丙涨5%%\n1700000000301\tupdate\t91003\t状态修正\t建题后推status=0\t-\n'; } > "$_RB/a.tsv"
+printf '1\tW1\t91003\t留\t留\t1\n' > "$_RB/b.tsv"
+_rb=$(cd "$D" && ACTIONS="$_RB/a.tsv" BLIND="$_RB/b.tsv" python3 -c "
+import replay;b,g=replay.bank('1799999999999');d={a[2]:(a[1],a[3]) for a in b+g};print(d['91001'],d['91002'],d['91003'])")
+n=$((n+1)); [ "$_rb" = "('create', '有诱因-多源') ('create', '纯行情-A定则') ('create', '有诱因-多源')" ] || { echo "❌ replay(retro1209): 题库应取被挑战的原处置、跳过状态修正与改正动作,得 $_rb"; fail=$((fail+1)); }
 # v3.6.1:演练新建题占位题号 NEW-<k> 必须能过台账自取契约(第 44 轮卡在 tr -dc 0-9 把 NEW-1 截成 1)
 mkdir -p "$TR/drill"; printf '%s\tcreate\tNEW-1\t有诱因-多源\t演练\t→x\n%s\tupdate\t11001\t改数字-定稿\t演练\ta→b\n' "$T0" "$T0" > "$TR/drill/a.tsv"
 printf 'LEDGER=2|0|11001,NEW-1\nAUDITED=2\nSAMPLED=11001,NEW-1\n11001|处置OK|自检:长桥 10:01 A\nNEW-1|处置OK|自检:长桥 10:02 B\n' > "$TR/drill/r.txt"
@@ -1349,6 +1371,10 @@ n=$((n+1)); [ "$(_lv "$D/log-action.sh" reject-ok "$_rt" "回归:过期题改走
 _pc=$(cd "$D" && python3 -c 'import pct
 for a,b in [(59.18,64.22),(53.46,37.86),(109.95,100),(100.05,100),(0.9904,1)]: print(pct.fmt(pct.change(a,b)))')
 n=$((n+1)); [ "$(echo $_pc)" = "7.8 41 10 0.1 1" ] || { echo "❌ pct(v3.7.0): 标题写法应为 7.8 41 10 0.1 1,得到 $(echo $_pc)"; fail=$((fail+1)); }
+# retro1206:pct.py bn 的标题提示须与 topic.py --pct =bn(last/open)同口径;12-06 SOL priceChangePercent 11.867 提示 12%、校验按 61.36/55.17 拦成 11%
+_bp=$(cd "$D" && python3 -c 'import pct
+x,xe=pct.bn_pct({"lastPrice":"61.36","openPrice":"55.17","priceChangePercent":"11.867"}); print(pct.fmt(x))')
+n=$((n+1)); [ "$_bp" = "11" ] && python3 "$D/pct.py" check "SOL 24小时涨${_bp}%，币安合约成交21亿美元" "SOL 24小时=61.36/55.17" >/dev/null || { echo "❌ pct bn(retro1206): 提示写法应按 last/open 得 11 且能过 check,得到 $_bp"; fail=$((fail+1)); }
 n=$((n+1)); python3 "$D/pct.py" check "Neutron首飞推迟至2027年，RKLB收跌7.9%" "RKLB=59.18/64.22" >/dev/null && { echo "❌ pct(v3.7.0): 10-15 RKLB 7.9% 应拦(算出 -7.848%)"; fail=$((fail+1)); }
 n=$((n+1)); python3 "$D/pct.py" check "Neutron首飞推迟至2027年，RKLB收跌7.8%" "RKLB=59.18/64.22" >/dev/null || { echo "❌ pct(v3.7.0): RKLB 7.8% 应放行"; fail=$((fail+1)); }
 n=$((n+1)); python3 "$D/pct.py" check "巴克莱下调戴尔评级，DELL收涨11%" "DELL=507.93/572.47" >/dev/null && { echo "❌ pct(v3.7.0): 跌写成涨应拦"; fail=$((fail+1)); }
@@ -2136,17 +2162,18 @@ D=tempfile.mkdtemp(); json.dump({'fetched_at':'2026-11-07T10:09:45'},open(D+'/b0
 f=t.b0_stale('',d.datetime(2026,11,7,13,0),D) is not None and t.b0_stale('',d.datetime(2026,11,7,11,0),D) is None
 print(a,b,c,e,f)")
 n=$((n+1)); [ "$_q7" = "True True True True True" ] || { echo "❌ q1107: 得 $_q7"; fail=$((fail+1)); }
-# line50-1106:用户定 crypto 纯行情/meme 豁免①幅度线 30→50(默认值,不设 TS_CRYPTO_LINE)
+# line50-1106 → line60-1209:用户定 crypto 纯行情/meme 豁免①幅度线 30→50(11-06)→60(12-09,ZETA 12-08 涨54%/12-09 跌53% 都按 50% 线建)(默认值,不设 TS_CRYPTO_LINE)
 _l50=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
 def L(n,f):
     s=u.spec_from_file_location(n,f);m=u.module_from_spec(s);s.loader.exec_module(m);return m
 t=L('t','topic.py');c=L('c','coverage.py');l=L('l','lint.py')
 a=t.crypto_amp('纯行情-A定则','crypto','AIN 24小时跌35%，币安合约成交3亿美元','')
-b=t.crypto_amp('纯行情-A定则','crypto','AIN 24小时跌51%，币安合约成交3亿美元','')
+b=t.crypto_amp('纯行情-A定则','crypto','AIN 24小时跌61%，币安合约成交3亿美元','')
+e=t.crypto_amp('纯行情-A定则','crypto','ZETA 24小时跌53%，币安合约成交4亿美元','')
 d=t.crypto_amp('有诱因-多源','crypto','X上线币安，24小时涨35%','')
-print(bool(a), b is None, d is None, t.CRYPTO_LINE, c.COIN_LINE, l.CRYPTO_LINE)")
-n=$((n+1)); [ "$_l50" = "True True True 50.0 50.0 50.0" ] || { echo "❌ line50-1106: 应为 True True True 50.0 50.0 50.0,得 $_l50"; fail=$((fail+1)); }
+print(bool(a), b is None, d is None, bool(e), t.CRYPTO_LINE, c.COIN_LINE, l.CRYPTO_LINE)")
+n=$((n+1)); [ "$_l50" = "True True True True 60.0 60.0 60.0" ] || { echo "❌ line60-1209: 应为 True True True True 60.0 60.0 60.0,得 $_l50"; fail=$((fail+1)); }
 # volamp1106:用户定豁免②(成交额>2亿)单独成立所需幅度 15→50;JCT -47% 成交4亿不再算豁免
 _va=$(cd "$D" && env -u TS_VOL_AMP -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
@@ -2155,7 +2182,7 @@ r=lambda sym:(-47.3,4.0,'币安永续')
 a=t.sicha_auto({'title':'JCT 24小时跌34%，币安合约成交3.7亿美元','keywords':'JCT'},'缺诱因-未达线','硬事件✗',reader=r)
 b=t.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗ 24h -47%')
 print(a[0], bool(b), t.VOL_EXEMPT_AMP)")
-n=$((n+1)); [ "$_va" = "fill True 50.0" ] || { echo "❌ volamp1106: 应为 fill True 50.0,得 $_va"; fail=$((fail+1)); }
+n=$((n+1)); [ "$_va" = "fill True 60.0" ] || { echo "❌ volamp1106: 应为 fill True 60.0(12-09 随纯行情线),得 $_va"; fail=$((fail+1)); }
 
 # retro1105:主网上线/TGE 算硬事件不进机械撤;亚洲业绩题配收盘涨跌须写公告时间、晚于收盘拦
 _r5=$(cd "$D" && python3 -W ignore -c "
@@ -2315,6 +2342,17 @@ assert t.expand_bn(['MMT 24小时=bn'])==['MMT 24小时=0.24/0.12']
 assert t.expand_bn(['MMT 24小时=0.2/0.1'])==['MMT 24小时=0.2/0.1']
 pct._curl=lambda u:{'lastPrice':'1','openPrice':'2','closeTime':1}
 assert t.expand_bn(['EPIC 24小时=bn'])==['EPIC 24小时=bn']" 2>/dev/null || { echo "❌ topic.py(retro1118c): --pct =bn 自动取数不对"; fail=$((fail+1)); }
+# retro1207:--pct「标签=yahoo:代码」按前一交易日收盘自动取数;官方前收是更早某天收盘(12-07 Metaplanet 160=12-03 收)时弃用,取 12-04 的 140
+n=$((n+1)); python3 -c "import sys;sys.path.insert(0,'$D');import topic as t,pct
+D3,D4,D7=1796342400-32400,1796428800-32400,1796688000-32400
+def fake(u):
+    if 'range=1d' in u: return {'chart':{'result':[{'meta':{'chartPreviousClose':160.0}}]}}
+    return {'chart':{'result':[{'meta':{'gmtoffset':32400,'regularMarketTime':D7+3600,'regularMarketPrice':127.0},'timestamp':[D3,D4,D7],'indicators':{'quote':[{'close':[160.0,140.0,127.0]}]}}]}}
+pct._curl=fake
+assert t.expand_yahoo(['收跌=yahoo:3350.T'])==['收跌=127/140'], t.expand_yahoo(['收跌=yahoo:3350.T'])
+assert t.expand_yahoo(['台股=1/2'])==['台股=1/2']
+pct._curl=lambda u:(_ for _ in ()).throw(OSError())
+assert t.expand_yahoo(['收跌=yahoo:X.T'])==['收跌=yahoo:X.T']" 2>/dev/null || { echo "❌ topic.py(retro1207): --pct =yahoo: 自动取数/旧前收弃用不对"; fail=$((fail+1)); }
 # retro1118d:crypto 纯行情题关键词只留代币代码(14129「Momentum」把下游挂到 MASS)
 n=$((n+1)); python3 -c "import sys;sys.path.insert(0,'$D');import topic as t
 assert t.pure_kw_ticker_only('crypto','纯行情-A定则',['MMT','Momentum'])
@@ -2420,7 +2458,7 @@ out='\n'.join(r.prune(errs=errs,fixes={'漏建·当轮拦下':fx(1),'下游错�
 assert '④ 漏建·当轮拦下' not in out and '④ 下游错标' in out, out
 EOF
 
-# megacap1109(用户 11-09 定):市值前10超大盘股有诱因门槛 3%,其余单名仍 5%;名单读不到时全按 5%
+# megacap1109(用户 11-09 定):市值前10超大盘股有诱因门槛 3%,其余单名 5%(12-09 起非 bigcap 的为 8%,见 bigcap1209);名单读不到时全按 5%
 _mc=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
 f=lambda ti,k='':bool(t.tradfi_floor('tradfi',ti,'x',k))
@@ -2431,6 +2469,18 @@ _mc2=$(cd "$D" && MEGACAP_JSON=/nonexistent python3 -W ignore -c "
 import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
 print(bool(t.tradfi_floor('tradfi','NVDA夜盘跌3.2%','x','NVDA')))")
 n=$((n+1)); [ "$_mc2" = "True" ] || { echo "❌ megacap1109b: megacap.json 读不到时应回落 5% 线,得 $_mc2"; fail=$((fail+1)); }
+# bigcap1209(用户 12-09 定 B,新思科技盘前涨5.9%「不知名、涨幅也不大」上榜):市值前10 3% / bigcap.json(≥2000亿美元)5% / 其余 8%
+_bc=$(cd "$D" && env -u TS_TRADFI_OTHER python3 -W ignore -c "
+import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+f=lambda ti,k='':bool(t.tradfi_floor('tradfi',ti,'x',k))
+print(f('Q4营收与指引超预期，新思科技盘前涨5.9%','SNPS,新思科技'), f('Q4营收与指引超预期，新思科技盘前涨8.2%','SNPS'),
+      f('伯恩斯坦下调美光评级，MU盘中跌7.5%','MU'), f('思科财报超预期涨5.5%','思科'), f('V字反弹，某公司涨6%','XYZ'), f('Visa财报超预期涨5.5%','V'),
+      f('腾讯音乐涨6%','TME'), f('三星电子盘中跌5.2%','三星电子'), f('AMD新品发布，盘中涨4.5%','AMD'))")
+n=$((n+1)); [ "$_bc" = "True False False False True False True False True" ] || { echo "❌ bigcap1209: 三档门槛/简称误中排除,得 $_bc"; fail=$((fail+1)); }
+_bc2=$(cd "$D" && env -u TS_TRADFI_OTHER BIGCAP_JSON=/nonexistent python3 -W ignore -c "
+import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+print(bool(t.tradfi_floor('tradfi','新思科技盘前涨5.9%','x','SNPS')), bool(t.tradfi_floor('tradfi','新思科技盘前涨4.9%','x','SNPS')))")
+n=$((n+1)); [ "$_bc2" = "False True" ] || { echo "❌ bigcap1209b: bigcap.json 读不到时其余单名回落 5%,得 $_bc2"; fail=$((fail+1)); }
 
 # major1109(用户 11-09 定):BTC/ETH 纯行情不走 50% 线——24h BTC±5%/ETH±7%,或关口+阶段新高低(备注须「阶段高低已核」);对账按同线与 60 天新高低
 _mj=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
@@ -2944,6 +2994,12 @@ import sys, os; sys.path.insert(0, os.path.expanduser('~/.trend-scout')); import
 assert r.routine_self('07:00轻扫自审七查:①横向') and r.routine_self('16:00轻扫自审七查:①横向') and r.routine_self('09:40首扫自审七查') and r.routine_self('23:00轮自审七查')
 assert not r.routine_self('复审员观察:七查漏了') and not r.routine_self('轻扫漏建:自审七查未覆盖')
 EOF2
+# ── retro1208:20:00 轮例行留痕写成「七查:①横向…」(没带「自审」)被记成「自审发现·价格腿」🔴修后又犯 ──
+n=$((n+1)); python3 - <<'EOF2' || { echo "❌ retro1208[七查无自审前缀]: 「七查:」开头的例行留痕应认作例行,正文提七查的真发现照算"; fail=$((fail+1)); }
+import sys, os; sys.path.insert(0, os.path.expanduser('~/.trend-scout')); import retro as r
+assert r.routine_self('七查:①横向无矛盾') and r.routine_self('20:00刷新七查：①横向') and r.routine_self('自审七查:①横向') and r.routine_self('23:00轮自审七查:①')
+assert not r.routine_self('七查漏了价格腿') and not r.routine_self('复审员观察:七查漏了')
+EOF2
 # ── w49s1_1205(周报 W49 脚本层①):隔夜补射程窗口起点 08:00→05:00,07:00 轻扫也把前晚 23:00 轮建的题纳入射程 ──
 _ov=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,datetime as d
@@ -3002,13 +3058,13 @@ f=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'按现标题�
 g=t.cull_title_drift({'id':502,'title':'同一标题'},'','$_MG/b0.json') is None and t.cull_title_drift({'id':503,'title':'x'},'','$_MG/b0.json') is None
 print(a,b,c,d,e,f,g)"); rm -rf "$_MG"
 n=$((n+1)); [ "$_mg" = "True True True True True True True" ] || { echo "❌ w49s45_1205[超大盘撤题护栏/撤前标题漂移]: 得 $_mg"; fail=$((fail+1)); }
-# ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(50% 线上 3pp/10% 线上 1pp 内)须先复测 ──
+# ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(crypto 线上下 3pp/10% 线上 1pp 内)须先复测;12-09 线 50→60,用例读数随之上移 ──
 _nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
 s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
-a=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨51%','') is not None
-b=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨51%','复测:+51.2%/+50.8%') is None
-c=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨58%','') is None and t.near_line_create('有诱因-多源','crypto','FIGHT 24小时涨51%','') is None
+a=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨61%','') is not None
+b=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨61%','复测:+61.2%/+60.8%') is None
+c=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨68%','') is None and t.near_line_create('有诱因-多源','crypto','FIGHT 24小时涨61%','') is None
 d=t.near_line_create('纯行情-A定则','tradfi','XYZ涨10.4%','') is not None and t.near_line_create('纯行情-A定则','tradfi','XYZ涨11.2%','') is None
 print(a,b,c,d)")
 n=$((n+1)); [ "$_nl" = "True True True True" ] || { echo "❌ w49s6_1205[贴线建题复测]: 得 $_nl"; fail=$((fail+1)); }

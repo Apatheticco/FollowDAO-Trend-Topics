@@ -262,6 +262,27 @@ def expand_bn(specs):
     return out
 
 
+def expand_yahoo(specs):
+    """retro1207(12-07 Metaplanet 手填前收 160 实为 12-03 收盘,定稿写成收跌21%、实 -9.3%;同型「纠错·时效口径」修 4 次仍重犯 → 换层):
+    「--pct 标签=yahoo:<代码>」直接按 pct.yahoo_last_prev 取现价/前一交易日收盘代入,不再手填前收。取不到数原样留着,由 pct.check 拦。"""
+    import pct
+    out = []
+    for sp in specs:
+        m = re.match(r'\s*([^=]+?)\s*=\s*yahoo:\s*(\S+)\s*$', sp)
+        if not m:
+            out.append(sp)
+            continue
+        try:
+            last, prev, d0, warn = pct.yahoo_last_prev(m.group(2))
+        except BaseException:
+            out.append(sp)
+            continue
+        new = f'{m.group(1)}={last:g}/{prev:g}'
+        print(f'  ↳ --pct 自动取数(retro1207): {sp} → {new}(前收={d0} 收盘)' + (f' ⚠️ {warn}' if warn else ''))
+        out.append(new)
+    return out
+
+
 def pure_kw_ticker_only(domain, rc, keywords, note=''):
     """retro1118d(下游错标第 7 次:14129 关键词「MMT,Momentum」被挂到 MASS;BREV/Brevis 同型):
     crypto 纯行情题的关键词只留代币代码(全大写/数字)或中文名;英文项目名/普通英文词容易被下游打标串到别的币 → 拦。
@@ -353,7 +374,7 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     if pcts:
         # 11-06 复盘:一个 --pct 里塞了两组「费半ETF=a/b,纳指100=c/d」被当成一个标签——按「,标签=」拆开
         pcts = [q.strip() for p0 in pcts for q in re.split(r'[,，](?=[^,，=]+=)', p0) if q.strip()]
-        pcts = expand_bn(pcts)
+        pcts = expand_yahoo(expand_bn(pcts))
         r = pct.check(title, pcts)
         for lv, msg in r:
             print(f'  {lv} 涨跌幅: {msg}')
@@ -1022,7 +1043,7 @@ def recent_block(tid, rows, now_ms, window_ms=600000):
     return None
 
 
-VOL_EXEMPT_AMP = float(os.environ.get('TS_VOL_AMP', '50'))   # 11-06 用户定:豁免②单独成立所需 24h 幅度 15%→50%(与纯行情线一致,成交额不再单独构成诱因)
+VOL_EXEMPT_AMP = float(os.environ.get('TS_VOL_AMP', '60'))   # 12-09 随纯行情线 50→60;11-06 用户定:豁免②单独成立所需 24h 幅度 15%→50%(与纯行情线一致,成交额不再单独构成诱因)
 
 
 def vol_only_exempt(note):
@@ -1035,7 +1056,7 @@ def vol_only_exempt(note):
     vals = [abs(float(v)) for v in re.findall(r'24h\s*([+-]?\d+(?:\.\d+)?)%', n)]
     if vals and max(vals) >= VOL_EXEMPT_AMP:
         return None
-    return (f'meme 豁免②只剩成交额一项成立时须 24h 涨跌 ≥±{VOL_EXEMPT_AMP:g}%(10-26 定15%,11-06 用户定上调到50%):'
+    return (f'meme 豁免②只剩成交额一项成立时须 24h 涨跌 ≥±{VOL_EXEMPT_AMP:g}%(10-26 定15%,11-06 上调到50%,12-09 随纯行情线到60%):'
             f'备注 24h 读数 {vals or "未写"} 不达 ±{VOL_EXEMPT_AMP:g}%——应按四查全空撤(缺诱因-未达线,成交额格记 ✗ 并注明幅度不足),'
             f'或在备注写出 ≥{VOL_EXEMPT_AMP:g}% 的 24h 实测读数')
 
@@ -1093,7 +1114,7 @@ STABLES = {'USDT','USDC','PYUSD','RLUSD','DAI','USDE','USDS','FDUSD','TUSD','USD
 def sicha_auto(t, rc, note, reader=_meme_24h):
     """11-05 用户定「交给工具」:撤 meme 题四查行近 30 天拦 18 次、12 道补完照撤——前三格工具算,只有硬事件人判。
     返回 (动作, 内容):('skip',None) 不适用;('block',提示) 拦;('fill',四查行) 工具写好的四查行(四格全 ✗)。
-    ①幅度:实测 24h ≥±50%(CRYPTO_LINE,11-06 由30%上调) 记 ✓;②成交额、③市值关口按题面判(gates A闸 meme 行):题面没主张记 ✗,主张了才核;
+    ①幅度:实测 24h ≥±60%(CRYPTO_LINE,11-06 由30%上调到50%,12-09 再调到60%) 记 ✓;②成交额、③市值关口按题面判(gates A闸 meme 行):题面没主张记 ✗,主张了才核;
     ②单独成立还须 24h ≥±15%。④硬事件:备注写「硬事件✗」才算人判过,写「硬事件✓」=该留。"""
     n = note or ''
     if rc not in SICHA_GUARD or SICHA_LINE.search(n) or re.search(r'重复|证伪|事实错误', n):
@@ -1485,6 +1506,37 @@ def megacap_hit(title, kws=None):
     return None
 
 
+def _bigcap():
+    """12-09 用户定 B:知名大公司(市值≥2000亿美元、不含前10)有诱因门槛 5%,其余单名 8%。名单在 bigcap.json(BIGCAP_JSON 可注入);
+    读不到返回空名单、其余线回落 5%(=改前口径,宁松勿误杀)。"""
+    import json as _j
+    try:
+        d = _j.load(open(os.environ.get('BIGCAP_JSON') or os.path.join(D, 'bigcap.json'), encoding='utf-8'))
+    except Exception:
+        return {}, 5.0, 5.0, None
+    return d.get('names') or {}, float(d.get('floor_pct') or 5), float(os.environ.get('TS_TRADFI_OTHER') or d.get('other_pct') or 8), d.get('as_of')   # TS_TRADFI_OTHER:回归旧夹具按 5% 写
+
+
+BIG_ALIAS_FP = ('新思科技', '腾讯音乐', '丰田通商', '丰田合成', 'Intelligen', 'Micronet')
+
+
+def bigcap_hit(title, kws=None):
+    """同 megacap_hit;但 1–2 个字母的 ticker(V/MA/KO/GE/PM/MS/GS/TM)只认关键词整词,不在标题里找(「V字反弹」会误中)。"""
+    names, _, _, _ = _bigcap()
+    ks = [k.strip() for k in re.split(r'[,，]', kws or '') if k.strip()] if isinstance(kws, str) else list(kws or [])
+    hay = (title or '') + ' ' + ' '.join(ks)
+    for fp in BIG_ALIAS_FP:   # 简称是别家公司名的一部分(新思科技⊃思科),先抹掉再匹配
+        hay = hay.replace(fp, '□')
+    for tk, al in names.items():
+        if any(k.upper() == tk.upper() for k in ks):
+            return tk
+        if len(tk) >= 3 and re.search(r'(?<![A-Za-z0-9.])' + re.escape(tk) + r'(?![A-Za-z])', title or ''):
+            return tk
+        if any(x and x in hay for x in al):
+            return tk
+    return None
+
+
 def tradfi_floor(domain, title, note, kws=None):
     """11-02 用户定(W43/W44 盲审分歧):tradfi 单名有实在直接诱因时幅度门槛 5%,<5% 视同无诱因。
     11-09 用户定(NVDA 黄仁勋调查夜盘 -3.2% 被 5% 线拦、用户点名「建」后改规则):市值前10超大盘股(megacap.json)门槛 3%。
@@ -1494,7 +1546,16 @@ def tradfi_floor(domain, title, note, kws=None):
     xs = [float(x) for x in re.findall(r'(?:涨|跌)(\d+(?:\.\d+)?)%', title or '')]
     mc = megacap_hit(title, kws)
     _, mfloor, as_of = _megacap()
-    floor = mfloor if mc else 5.0
+    # 12-09 用户定 B(新思科技 Q4 财报盘前涨5.9% 上榜,「公司不知名、涨幅也不大」):市值前10 3% / 知名大公司(bigcap.json,≥2000亿美元)5% / 其余 8%
+    bc = None if mc else bigcap_hit(title, kws)
+    _, bfloor, ofloor, b_as_of = _bigcap()
+    floor = mfloor if mc else (bfloor if bc else ofloor)
+    if bc and b_as_of:
+        try:
+            if (_dt.date.today() - _dt.date.fromisoformat(b_as_of)).days > 14:
+                print(f'⚠️ bigcap.json 名单是 {b_as_of} 的,周报时按实测市值刷新')
+        except Exception:
+            pass
     if mc and as_of:
         try:
             age = (_dt.date.today() - _dt.date.fromisoformat(as_of)).days
@@ -1504,9 +1565,11 @@ def tradfi_floor(domain, title, note, kws=None):
             pass
     if not xs or max(xs) >= floor:
         return None
-    who = f'超大盘股 {mc} 门槛 {floor:g}%(11-09 用户定)' if mc else '有诱因的个股门槛 5%(11-02 用户定)'
+    who = (f'超大盘股 {mc} 门槛 {floor:g}%(11-09 用户定)' if mc else
+           f'知名大公司 {bc}(bigcap.json,市值≥2000亿美元)门槛 {floor:g}%' if bc else
+           f'非知名大公司门槛 {floor:g}%(12-09 用户定:市值前10 3%/≥2000亿美元 5%/其余 {ofloor:g}%;名单漏了的大公司先查市值再补 bigcap.json)')
     return (f'tradfi 单名涨跌 {max(xs)}% < {floor:g}%({who},不足视同无诱因)——'
-            f'改落 log-action.sh note - 留档 "弃建|<标的>|<{floor:g}%…";确需例外 --note 写「低于5%仍建:<理由>」')
+            f'改落 log-action.sh note - 留档 "弃建|<标的>|<{floor:g}%…";确需例外 --note 写「低于5%仍建:<理由>」(标记词沿用旧名,对三档都生效)')
 
 
 MEGA_SRC = re.compile(r'诱因已查[:：]\s*[^,，、/;；\s]+\s*[,，、/]\s*[^,，、/;；\s]+')
@@ -1562,7 +1625,7 @@ def sector_lead(rc, title):
             f'删掉首句只留板块播报,或改 rc 有诱因-多源 并在备注写出直接把两者连起来的源')
 
 
-CRYPTO_LINE = float(os.environ.get('TS_CRYPTO_LINE', '50'))   # 11-06 用户定:crypto 纯行情(rc 纯行情-A定则)与 meme 豁免①幅度线 30%→50%;与 lint.CRYPTO_LINE 同值
+CRYPTO_LINE = float(os.environ.get('TS_CRYPTO_LINE', '60'))   # 11-06 用户定:crypto 纯行情(rc 纯行情-A定则)与 meme 豁免①幅度线 30%→50%;12-09 用户定 50%→60%;与 lint.CRYPTO_LINE 同值
 
 
 INTRA_EXT = re.compile(r'(?:一度|曾)(?:大)?(?:涨|跌)(?:超|逾|近)?\d+(?:\.\d+)?%')
@@ -1636,14 +1699,14 @@ def crypto_amp(rc, domain, title, note, kws=''):
                 f'{"(本题 " + m.group(1) + "%)" if m else ""}——关口写法要在 --note 写「阶段高低已核:<币安日线依据>」;都不满足改落弃建')
     if m and float(m.group(1)) < CRYPTO_LINE:
         # 11-11 用户定「热点主流币大跌可以留」:币安合约 24h 成交 ≥10 亿美元(coverage.HOT_VOL)的加密币,线降到 ±10%(coverage.HOT_LINE)。
-        # 成交额从标题/备注「成交X亿美元」读(与 lowvol 同口径,复审员抽查真伪);没写=按 50% 线拦
+        # 成交额从标题/备注「成交X亿美元」读(与 lowvol 同口径,复审员抽查真伪);没写=按纯行情线(12-09 起 60%)拦
         hv, hl, hm = _hot_line()
         blob = (title or '') + ' ' + (note or '')
         q = re.search(r'成交(?:额)?\s*(\d+(?:\.\d+)?)\s*亿\s*美元', blob)
         c = re.search(r'市值\s*(\d+(?:\.\d+)?)\s*亿\s*美元', blob)
         if q and c and float(q.group(1)) * 1e8 >= hv and float(c.group(1)) * 1e8 >= hm and float(m.group(1)) >= hl:
             return None
-        return (f'纯行情币题 24h 幅度 {m.group(1)}% < {CRYPTO_LINE:g}%(11-06 用户定:由 30% 上调到 50%)——'
+        return (f'纯行情币题 24h 幅度 {m.group(1)}% < {CRYPTO_LINE:g}%(11-06 用户定 30%→50%,12-09 再调到 60%)——'
                 f'热点主流币例外(11-11 用户定):币安合约 24h 成交 ≥{hv / 1e8:g} 亿美元、市值 ≥{hm / 1e8:g} 亿美元且幅度 ≥{hl:g}% 可建,'
                 f'须在备注写「币安合约成交X亿美元」「市值X亿美元(CoinGecko)」;'
                 f'否则改落 log-action.sh note - 留档 "弃建|<标的>|24h X%未达纯行情线…";有可指名诱因/硬事件就换对应 rc 建')

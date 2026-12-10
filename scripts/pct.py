@@ -125,10 +125,19 @@ def _bn(sym):
         print(f'🚨 {s} 合约行情 {age} 分钟没更新(最后 {_hm(d["closeTime"])}),多半已下架结算/停牌,这里的 24h 涨跌是冻结值——'
               f'不许用;改用币安现货 api.binance.com/api/v3/ticker/24hr?symbol={s} 或 Gate 取价')
         sys.exit(3)
-    x = Decimal(d['priceChangePercent'])
+    x, xe = bn_pct(d)
     qv = Decimal(d['quoteVolume']) / Decimal(100000000)
-    print(f'{s} last={d["lastPrice"]} 24h {x:+}%(交易所滚动24h) → 标题写「24小时{word(x)}{fmt(x)}%」 '
+    print(f'{s} last={d["lastPrice"]} open={d["openPrice"]} 24h {_q(x, "0.001"):+}%(last/open,与 topic.py --pct =bn 同口径;'
+          f'交易所 priceChangePercent {xe:+}% 仅参考) → 标题写「24小时{word(x)}{fmt(x)}%」 '
           f'合约成交额 {_q(qv, "0.1")}亿美元')
+
+
+def bn_pct(d):
+    """retro1206:标题写法按 lastPrice/openPrice 算,与 topic.expand_bn/pct.check 同一算式。
+    12-06 23:00 轮 SOL 提示 12%、topic.py 拦成 11%,BTC/ETH 首次预检也被拦。12-06 有人在场会话实测:同一次响应里
+    priceChangePercent 与 last/open 完全相等(SOL/BTC/ETH/POWER 4/4)——真正原因是提示与校验是两次取数、中间价格动了,
+    topic.py 写前重读拦下属行情漂移(预期拦截,按拦截提示改数重跑即可),本函数只是让两处算式一致,不能消除漂移。"""
+    return change(d['lastPrice'], d['openPrice']), Decimal(d['priceChangePercent'])
 
 
 STALE_MIN = 30
@@ -217,6 +226,30 @@ def prev_from_bars(bars, today, official=None):
             return f'{d0}之后的上一交易日', p1, warn
         return d0, p1, warn
     return d0, p0, None
+
+
+def yahoo_last_prev(sym):
+    """retro1207:12-07 Metaplanet 定稿手填前收 160(报价接口 previous_close 实为 12-03 收盘),写成收跌21%(实 -9.3%)。
+    抽出来给 topic.py「--pct 标签=yahoo:代码」自动取数用,与 pct.py yahoo 同口径(前收=行情日之前最后一根日线,官方前收是旧值时弃用)。
+    返回 (现价, 前收, 前收日期, 提示或 None)。"""
+    import datetime
+    d = _curl(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=10d')
+    r = d['chart']['result'][0]
+    m = r['meta']
+    gmt = m.get('gmtoffset') or 0
+    ld = lambda t: datetime.datetime.fromtimestamp(t + gmt, datetime.timezone.utc).strftime('%Y-%m-%d')
+    ts, cl = r['timestamp'], r['indicators']['quote'][0]['close']
+    bars = [(ld(t), c) for t, c in zip(ts, cl) if c is not None]
+    if len(bars) < 2:
+        raise SystemExit('🚨 有效日线不足两根')
+    today = ld(m.get('regularMarketTime') or ts[-1])
+    try:
+        off = _curl(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=1d')['chart']['result'][0]['meta'].get('chartPreviousClose')
+    except Exception:
+        off = None
+    d0, p0, warn = prev_from_bars(bars, today, off)
+    last = m.get('regularMarketPrice') or bars[-1][1]
+    return float(last), float(p0), d0, warn
 
 
 def _yahoo(sym):
