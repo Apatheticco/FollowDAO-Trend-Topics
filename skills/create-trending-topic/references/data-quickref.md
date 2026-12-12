@@ -40,10 +40,10 @@
 | 国债 | followin macro `DGS10/DGS2`（首扫） | yahoo `^TNX/^TYX` → FRED 直连 `curl https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10`（滞后 1–2 个交易日，只作收盘值，不写「盘中」） |
 | econ 日历 | metrics macro-calendar `date_from=今天 date_to=+5d`（首扫） | — |
 
-- **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11` 用 followin fmp 批（带 `previousClose`，一批 ≤5）或 yahoo。（亚洲存储行与日元通道不跑；由来→LESSONS「gates 12-06 沉降」）
+- **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11` 用 followin fmp 批（带 `previousClose`，一批 ≤5）；**Yahoo 只兜现价**——建题前收一律 `--pct 标签=yahoo:代码` 自动取（按日线取前一交易日收盘）或长桥，手填须备注注明前收日期（`gate.sh 数字`「涨跌幅只由脚本算」；12-11 亚股 Yahoo previous_close 停在 12-09）。（亚洲存储行与日元通道不跑；由来→LESSONS「gates 12-06 沉降」）
 - **⚠️ 绝不用裸 `gold`/`oil`/`CL`**（解析成金矿股/Colgate）；`CLUSD` 已废（返回 FRED `DCOILWTICO` 历史值，差 11%）。
 - **期货结算价不用 yahoo 的 `previous_close`**（不随交易日滚动；由来→LESSONS「gates 12-06 沉降」）：结算价用 `followin metrics(keywords=["GC=F"], asset_type=tradfi, categories=[market])` 的 `previousClose`；yahoo 只取现价。
-- **yahoo 两种假数据**：① 偶发返回空对象（无 error 也无 price）——单次空返回先重试 1 次，连续 ≥2 次才算故障；② 亚洲时段「过期收盘复读」——`change` 恰为 0.0 且 `price == previous_close`，此值只能当上日收盘用，写现价必须拿别的源交叉（重试无用）。
+- **yahoo 两种假数据**：① 偶发返回空对象（无 error 也无 price）——单次空返回先重试 1 次，连续 ≥2 次才算故障；② 亚洲时段「过期收盘复读」——`change` 恰为 0.0 且 `price == previous_close`，此值不能当现价，写现价必须拿别的源交叉（重试无用）；前收按上条取。
 - **earnings**：按 ticker 查最准——`metrics(keywords=[HD,WMT,...], query="next earnings date", asset_type=tradfi)` 返回精确日期＋EPS/营收预期＋上季 surprise＋目标价共识。市场级日历：带 `country=US` 可用但结果可能不全（返回 partial，单页上限 50，有 next_cursor）。**判任何通道失效前，先读 meta 的 `filters_applied` 与 `pagination`。**
 
 ## 美股分时段取价
@@ -83,7 +83,7 @@ curl -s -X POST https://api.hyperliquid.xyz/info -H "Content-Type: application/j
 
 ## 已知 tag id
 
-- **打标规律**：console 建题按 **keywords** 自动匹配 tag；下游资讯的 asset_types 则被关键词／标题／英文标题三项一起带偏（`downstream.py` 比对源），误导词要从关键词和标题里一起去掉——① 错实体（标题里的机构/监管缩写被当标的：「获 OCC 批准」→ OCC、SpaceX→SPC）；② ≥7 位（尤其 11 位）是匹配不到时自造的垃圾占位 tag（`topic.py` 已自动标出）。干净单 token 的 crypto 题自动标对；公司名＋机构缩写的 tradfi 题最易出错。下游错实体由 `downstream.py` 回读，改关键词才生效（`gate.sh 建题核实`）。
+- **打标规律**：console 建题按 **keywords** 自动匹配 tag；下游资讯的 asset_types 则被关键词／标题／英文标题三项一起带偏（`downstream.py` 比对源），误导词要从关键词和标题里一起去掉——① 错实体（标题里的机构/监管缩写被当标的：「获 OCC 批准」→ OCC、SpaceX→SPC）；② ≥7 位（尤其 11 位）是匹配不到时自造的垃圾占位 tag（`topic.py` 已自动标出）；③ 代码前缀撞（MOD→MO、COGT→COG、CAT→CPL），处置见 `gate.sh 标题样式`「🔀 下游撞名」。干净单 token 的 crypto 题自动标对；公司名＋机构缩写的 tradfi 题最易出错。下游错实体由 `downstream.py` 回读，改关键词才生效（`gate.sh 建题核实`）。
 - **找新美股 tag**：`topic.py update --id X --keywords "XXX,XXXX,XXXon" --rc tag修正 …` 加代币化后缀试一次，看回读的自动打标结果，命中即用，否则原 ticker。
 
 **加密原生**

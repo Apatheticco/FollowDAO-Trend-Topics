@@ -138,7 +138,7 @@ NOTAG=$(grep -E "^[0-9]+\|处置有误\|" "$F" | grep -cvE "^[0-9]+\|处置有�
 SUS=$(grep -E "^[0-9]+\|(挑战|处置有误)\|" "$F" | grep -cE "准确|贴切|成立|确实|正确|无误" || true)
 [ "${SUS:-0}" -gt 0 ] && echo "⚠️ 裁决词存疑 $SUS 行:判「挑战/处置有误」但理由含肯定词(准确/贴切/成立/确实/正确)——逐行复核它到底反对什么,别当成真分歧落账(v3.0.9)"
 # Q24:有回放题答案就核召回——已知判错一条没抓到或缺 R 行 → FAIL
-_RP=$(REPORTS_DIR="$RD" python3 "$(dirname "$0")/replay.py" check "$TS" "$F" 2>&1); _rc=$?
+_RP=$(REPORTS_DIR="$RD" python3 "$(dirname "$0")/replay.py" check "$TS" "$F" ${REVIEW_TOOL_USES:+--final} 2>&1); _rc=$?   # retro1210:只有终验记成绩、首次不过即锁题
 # retro1207:复审员自检(没传 REVIEW_TOOL_USES)时不公布召回——12-07 23:4x 轮复审员看到「已知判错 0/2」后才回头改判 R1/R4,回放失去检验力。
 #   自检只核 R 行齐不齐;召回结果只在主进程终验(传 REVIEW_TOOL_USES)时打印并判定。
 if [ -z "${REVIEW_TOOL_USES:-}" ] && echo "$_RP" | grep -q "埋雷回放"; then

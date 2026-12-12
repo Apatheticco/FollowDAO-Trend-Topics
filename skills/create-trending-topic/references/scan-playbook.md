@@ -6,10 +6,10 @@
 
 - **轻扫**：只跑 light=true 通道（`checklist.sh start 轻扫`），一个 turn 齐发；要建题时再单独取价（`gate.sh 排班`）。
 - **刷新**（v2.8.9 单 turn 齐发）：B0 console＋B1/B2 followin（每批塞满 ≤5 槽）＋`okx.py movers`/`oi`（直连）＋A1 `tw-dump.py` 双栈**同一条消息齐发**——各批无数据依赖，分波纯浪费，墙钟=最慢一路（全轮 4-5min）；油 `yahoo_price CL=F` 与 W-HL 不占 followin 槽。两大违规：① 单 call 单 turn 逐个调、call 间夹叙述；② 首扫 W2-W4 只等 followin 前一波返回即续发，不等其他通道（B0/A1/okx/TG 与 W1 同发）。
-- **首扫**：4 波 followin **每波严格塞满 5 槽**（v2.5.1——别欠装、别为 1 个 call 单开一波；spx 必 fail→SPY/QQQ/DIA 兜底预判直塞 W1（DIA 11-06 进 IDX 对账表））：W1 价格核心（＋B0＋A1＋油同波起）→ W2 事件/链上 → W3 板块前半＋econ 日历 → W4 板块后半＋国债＋涨跌榜。板块矩阵 6 批×5 受**美股时段闸**：休市/盘前＝上一收盘陈旧，跳过标注、开盘后再拉。
+- **首扫**：4 波 followin **每波严格塞满 5 槽**（v2.5.1——别欠装、别为 1 个 call 单开一波；spx 必 fail→SPY/QQQ/DIA 兜底预判直塞 W1（DIA 11-06 进 IDX 对账表））：W1 价格核心（＋B0＋A1＋油同波起）→ W2 事件/链上 → W3 板块矩阵＋econ 日历 → W4 国债＋涨跌榜。板块矩阵主通道＝长桥 `quote` 一次取 29 只（followin 6 批×5 为降级，分法见 channels.json），受**美股时段闸**：休市/盘前＝上一收盘陈旧，跳过标注、开盘后再拉。
 - **A1 双栈走 `tw-dump.py` 直连（约 8 秒，不起子进程）**，W1 波就起；list ID 与参数见 channels.json。
 - **W-HL 条件触发三选一**（json guard 同步）：①美股非 regular 时段轮 ②followin `no_match`（A股/pre-IPO/韩指）③需 OI/成交额判资金流向。铁律：`dex="xyz"` 不可省（xyz 标的不在主 universe，直查 `allMids` 会误判"不存在"）；**主锚仍是正股**、文案必标口径（盘后/24h）；`prevDayPx`＝滚动 24h 与当日涨跌幅**口径不同不得混写同一句**（v2.9.10 同族）；薄盘先看 OI/成交额再用价；**拿得到盘后价 ≠ 该改题**（v2.7.8 例外才改）。UNITREE 误判／`11513` 三源对齐／点差实测全文沉 LESSONS v2.9.78。
-- **⚠️ 首扫完整性（08-20 复盘）**：跨天首轮不因「对话驱动/上轮刚扫过」缩水——判据：至少覆盖 W1 全通道＋event-watch 全部到期项；轻扫只在排班轻扫时点或用户点名时跑（`gate.sh 排班`），跨天首轮不得降成轻扫（黄金 4500 漏建／BitMart missed 实证沉 LESSONS）。
+- **⚠️ 首扫完整性**：跨天首轮不因「对话驱动/上轮刚扫过」缩水——判据：至少覆盖 W1 全通道＋event-watch 全部到期项；轻扫只在排班轻扫时点或用户点名时跑（`gate.sh 排班`），跨天首轮不得降成轻扫（由来→LESSONS「gates 12-12 沉降」）。
 
 ## Followin 调用细节（10-24 对 schema 实测）
 
@@ -35,7 +35,7 @@
 
 ## 推特双栈（A1）
 
-- **取数**：`~/.trend-scout/tw-dump.py <list_id> --pages N --n N [--since <ms>]`，list ID 与 N 值以 channels.json「A1主栈／A1科技栈」为准。脚本直连 followin，配额耗尽或失败自动换 followdao-test；每条一行 `[MM/DD HH:MM] @author | 👍 🔁 💬 | 正文前130字`（北京时间、倒序），末尾原样带服务端截断警告和 `TWDUMP:` 汇总行。刷新传 `--since` 为 last-refresh 末行（毫秒）。
+- **取数**：`~/.trend-scout/tw-dump.py <list_id> --pages N --n N [--since <ms>]`，list ID 与 N 值以 channels.json「A1主栈／A1科技栈」为准。脚本直连 followin，配额耗尽或失败自动换 followdao-test；每条一行 `[MM/DD HH:MM] @author | 👍 🔁 💬 | 正文前130字`（北京时间、倒序），末尾原样带服务端截断警告和 `TWDUMP:` 汇总行。刷新传 `--since` 为 `last-full-refresh.txt` 末行（毫秒；12-05 起，轻扫不推进它）。
 - **主进程粗排双轨**（脚本只 dump 不算分）：Velocity 轨 `(likes + 2×rt + 0.5×reply) / max(发帖小时数, 0.25)` 取前 7 ＋ Recency 轨按时间取前 3 ＋ **30 分钟内的新推无条件保留**，合并去重约 10 条。纯按互动排在 4h 窗里会压死新推、刷新和首扫大面积重叠。
 - **增量时间戳只由脚本写**：收尾 `log-snapshot.sh refresh`，禁止手动 echo。
 
@@ -48,7 +48,7 @@
 ```
 
 - 成交额口径（`volCcy24h` 是币数，脚本已 × last 换美元）、首次无基线、OI 变化率跨度＝两次运行的实际间隔，都已在脚本里处理；读数时看打印的基线时间戳。
-- okx 挂 → `tradingview top_gainers/top_losers` 兜底，但单源不下「干轮」结论（`gate.sh 通道故障` movers 条）。
+- okx 挂 → 兜底与「单源不下干轮」见 `gate.sh 通道故障` movers 条（原 tradingview 涨跌榜工具已不存在）。
 
 ## C 入口：定向检索
 

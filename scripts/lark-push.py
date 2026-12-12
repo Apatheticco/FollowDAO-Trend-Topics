@@ -908,7 +908,15 @@ def build(r):
 
 # ───────────────────────── 发送 ─────────────────────────
 
+_LAST_CALL = [0.0]
+PACE_S = 1.2   # retro1211:实测领机器人凭证接口约每秒放行 1 次(90 秒连打:成功 98、被拦 34),连发主消息+各段回复要错开
+
+
 def _cli(args, cwd=None):
+    gap = PACE_S * float(os.environ.get('LARK_RETRY_SCALE', '1')) - (time.time() - _LAST_CALL[0])
+    if gap > 0:
+        time.sleep(gap)
+    _LAST_CALL[0] = time.time()
     # v3.5.4 缺 lark-cli / 超时不再抛异常:09-21 Evose 第二十轮 abort 在无 lark-cli 的沙箱里直接
     #   FileNotFoundError 崩出,push 日志没留 failed 行、退出码是 1 不是约定的 3。改为返回非零 rc,
     #   交给 deliver 走「推送失败→记日志→下轮 retry」的正常出口。
@@ -958,6 +966,9 @@ def send_payload(pl, cfg, dry=False):
     if m:
         return False, None, '疑似凭证泄漏，拒发：%s' % m.group(1)[:24]
     key = pl.get('idem') or ('ts-%s-%s' % (pl['run_ts'], pl['kind']))
+    if pl.get('reply_to') and not dry:
+        # retro1211:只补发上次没发出去的线程段/附件(主消息已在群里);序号沿用原序号,幂等键不变防双发
+        return _send_threads(pl, pl['reply_to'], key)
     args = ['im', '+messages-send', '--as', 'bot', '--chat-id', chat,
             '--markdown', pl['main'], '--idempotency-key', key, '--json']
     if dry:
@@ -972,15 +983,21 @@ def send_payload(pl, cfg, dry=False):
     if rc != 0 or not mid:
         return False, None, '主消息发送失败: %s' % _clip(err, 200)
 
-    partial = []
-    for i, t in enumerate(pl['threads'], 1):
+    return _send_threads(pl, mid, key)
+
+
+def _send_threads(pl, mid, key):
+    partial = []; miss_t = []; miss_a = []
+    tidx = pl.get('thread_idx') or list(range(1, len(pl['threads']) + 1))
+    aidx = pl.get('attach_idx') or list(range(1, len(pl['attach']) + 1))
+    for i, t in zip(tidx, pl['threads']):
         a = ['im', '+messages-reply', '--as', 'bot', '--message-id', mid,
              '--markdown', t, '--reply-in-thread',
              '--idempotency-key', '%s-r%d' % (key, i), '--json']
         c, _d, e = _cli_retry(a)   # 10-19 retro:线程回复 R2 遇 429 丢失,此前只有主消息有重试
         if c != 0:
-            partial.append('R%d:%s' % (i, _clip(e, 60)))
-    for j, path in enumerate(pl['attach'], 1):
+            partial.append('R%d:%s' % (i, _clip(e, 60))); miss_t.append((i, t))
+    for j, path in zip(aidx, pl['attach']):
         if not path or not os.path.exists(path):
             continue
         a = ['im', '+messages-reply', '--as', 'bot', '--message-id', mid,
@@ -988,7 +1005,12 @@ def send_payload(pl, cfg, dry=False):
              '--idempotency-key', '%s-f%d' % (key, j), '--json']
         c, _d, e = _cli_retry(a, cwd=os.path.dirname(os.path.abspath(path)))
         if c != 0:
-            partial.append('F%d:%s' % (j, _clip(e, 60)))
+            partial.append('F%d:%s' % (j, _clip(e, 60))); miss_a.append((j, path))
+    if partial:   # 缺的段落进 lark-pending,下轮 `lark-push.py retry` 只补这几段
+        pending_save(dict(pl, main='', reply_to=mid, idem=key, force=True,
+                          threads=[t for _, t in miss_t], thread_idx=[i for i, _ in miss_t],
+                          attach=[p for _, p in miss_a], attach_idx=[j for j, _ in miss_a]),
+                     suffix='-partial')
     return True, mid, ('; '.join(partial) if partial else '')
 
 
@@ -1007,8 +1029,8 @@ def pending_dir():
     return p
 
 
-def pending_save(pl):
-    f = os.path.join(pending_dir(), '%s-%s.json' % (pl['run_ts'], pl['kind']))
+def pending_save(pl, suffix=''):
+    f = os.path.join(pending_dir(), '%s-%s%s.json' % (pl['run_ts'], pl['kind'], suffix))
     json.dump(pl, open(f, 'w', encoding='utf-8'), ensure_ascii=False)
     return f
 
@@ -1344,8 +1366,9 @@ def _ck_passed(run_ts):
     return False
 
 
-def _cli_retry(args, cwd=None, waits=(5, 15, 30)):
-    """10-16 retro:飞书 429 限流时退避重试(16:35 主消息被限流,手动 retry 也撞上同一窗口)。"""
+def _cli_retry(args, cwd=None, waits=(5, 15, 30, 60, 90)):
+    """10-16 retro:飞书 429 限流时退避重试(16:35 主消息被限流,手动 retry 也撞上同一窗口)。
+    retro1211:12-11 15:15 轮 R2 在 5/15/30 秒三次重试后仍 429——同一时段别的调用持续占着凭证接口,加到 5 次、最长等 90 秒。"""
     rc, data, err = _cli(args, cwd=cwd) if cwd else _cli(args)
     for w in waits:
         if rc == 0 or not re.search(r'rate_limit|429', err or ''):
@@ -1441,9 +1464,11 @@ def cmd_retry(_argv):
     bad = 0
     for f in files:
         pl = json.load(open(f, encoding='utf-8'))
+        os.remove(f)   # 先移走:补发线程段时若又缺段,send_payload 会重新落一份 -partial,不能被这里删掉
         ok, mid, err = send_payload(pl, cfg)
+        if not ok:
+            json.dump(pl, open(f, 'w', encoding='utf-8'), ensure_ascii=False)
         if ok:
-            os.remove(f)
             log_push(pl, cfg['chat_id'], mid, 'partial' if err else 'ok', err or 'retry 补发')
             print('✔ retry 补发 %s-%s → %s' % (pl['run_ts'], pl['kind'], mid))
         else:

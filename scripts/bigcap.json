@@ -1,8 +1,8 @@
 {
   "_doc": "知名大公司名单(12-09 用户定 B):有实在直接诱因的单名涨跌门槛分三档——市值前10(megacap.json)3%;本名单(市值≥2000亿美元、不含前10)5%;其余单名 8%。topic.tradfi_floor 读本文件;as_of 超 14 天提示复核,周六周报时与 megacap.json 一起按实测市值刷新。",
-  "as_of": "2026-12-09",
-  "source": "followin metrics market(fmp marketCap),美股按 12-08 收盘;三星/SK海力士按韩元、腾讯按港元折美元(1450 KRW、7.78 HKD)",
-  "cut": "≥2000亿美元。刚好在线下的:MCD 1999亿、SHOP 1941亿、PEP 1868亿、ABT 1865亿、KLAC 1820亿、NVO 1811亿、TMUS 1751亿、QCOM 1677亿、SONY 1543亿、ISRG 1467亿、CRM 1459亿;SNPS 806亿。未取到:BX、MUFG",
+  "as_of": "2026-12-12",
+  "source": "followin metrics market(fmp marketCap),美股按 12-11 收盘;本次只复核线附近与疑似偏低的 15 家,其余沿用 12-09",
+  "cut": "≥2000亿美元。12-12 新进:SHOP 2075亿(12-11收涨10.3%)、MCD 2003亿(刚过线)。复核在名单内且仍过线:AXP 2015亿(最接近线)、DIS 2249、WFC 2269、LRCX 2275、GS 2286、LIN 2316、ANET 2394、AMAT 2459、TXN 2521、RTX 2780。仍在线下:KLAC 1852亿、PEP 1826亿、ABT 1803亿。未复核:NVO、TMUS、QCOM、SONY 等 12-09 线下名单与其余在册公司;未取到:BX、MUFG、BRK-B",
   "floor_pct": 5,
   "other_pct": 8,
   "names": {
@@ -211,6 +211,13 @@
     "AXP": [
       "美国运通",
       "American Express"
+    ],
+    "SHOP": [
+      "Shopify"
+    ],
+    "MCD": [
+      "麦当劳",
+      "McDonald's"
     ]
   }
 }

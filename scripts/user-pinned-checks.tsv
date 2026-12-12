@@ -3,3 +3,5 @@
 lowvol	11-06 用户定 meme 只靠幅度过关须成交额达线
 domain	用户定 create 必传 domain(crypto/tradfi)
 lint:法人全名	08-13 用户点名 v2.9.43 价格锚主语用 ticker、禁法人全名
+megacap_cull	超大盘有诱因 3% 线撤题检查(11-09 用户定;12-12 周报 W50 用户选「两条都列入」)
+us_ticker_missing	美股题主体须带 ticker(12-06 Q8 用户定;12-12 周报 W50 用户选「两条都列入」)

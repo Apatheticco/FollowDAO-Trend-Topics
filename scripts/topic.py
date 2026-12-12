@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'))
+           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -729,6 +729,9 @@ def cmd_create(a, c):
     _tf = tradfi_floor(a.domain, a.title, note_of(a), a.keywords)
     if _tf:
         block(_tf, 'create', '-', a.rc, check='tradfi_floor')
+    _me = macro_expect(a.title, note_of(a))
+    if _me:
+        block(_me, 'create', '-', a.rc, check='macro_expect')
     _dg = degraded_nocause(a.rc, a.domain, note_of(a))
     if _dg:
         block(_dg, 'create', '-', a.rc, check='degraded_nocause')
@@ -924,6 +927,9 @@ def cmd_update(a, c, status=None, act='update'):
         _sr = style_rc(a.rc, t.get('title'), new_title, t.get('domain'), note_of(a))
         if _sr:
             block(_sr, act, a.id, a.rc, check='style_rc')
+        _me = macro_expect(new_title, note_of(a))
+        if _me:
+            block(_me, act, a.id, a.rc, check='macro_expect')
         _ve = vol_only_exempt(note_of(a))
         if _ve:
             block(_ve, act, a.id, a.rc, check='vol_only_exempt')
@@ -1537,6 +1543,27 @@ def bigcap_hit(title, kws=None):
     return None
 
 
+MACRO_DATA = re.compile(r'CPI|PCE|PPI|非农|GDP|零售销售|失业率|初请|ISM|PMI')
+MACRO_EXP_WORD = re.compile(r'超预期|高于预期|低于预期|不及预期|好于预期|逊于预期|弱于预期|强于预期')
+MACRO_EXP_SRC = re.compile(r'预期已核[:：]\s*\S+')
+
+
+def macro_expect(title, note):
+    """retro1210(10000004333:标题写「核心CPI同比2.9%超预期」,实际金十原文「符合市场预期」(预期2.90%);错源=news-alert 突发库摘要):
+    宏观数据题标题写「超/低于/不及预期」→ 备注须写「预期已核:<一手源> 实际X/预期Y」(金十等发布即时快讯的实际值与预期值),二手摘要不算。"""
+    title = title or ''
+    if not (MACRO_DATA.search(title) and MACRO_EXP_WORD.search(title)):
+        return None
+    if MACRO_EXP_SRC.search(note or ''):
+        return None
+    return ('宏观数据题标题写了「超/低于预期」:先拿一手发布快讯(金十 search_flash「<指标>」)核实际值与预期值,'
+            '备注写「预期已核:<源> 实际X/预期Y」;符合预期就别写超预期(retro1210 CPI 2.9%=预期2.90% 被写成超预期)')
+
+
+AUTH_FLOOR = 3.0
+AUTH_RE = re.compile(r'权威事件[:：]\s*(指数纳入|指数剔除|指数调整|并购|收购|监管裁决|FDA|法院判决|反垄断|CEO任免|CEO\s*任免)\s*[+＋,，/]\s*\S{2,}')
+
+
 def tradfi_floor(domain, title, note, kws=None):
     """11-02 用户定(W43/W44 盲审分歧):tradfi 单名有实在直接诱因时幅度门槛 5%,<5% 视同无诱因。
     11-09 用户定(NVDA 黄仁勋调查夜盘 -3.2% 被 5% 线拦、用户点名「建」后改规则):市值前10超大盘股(megacap.json)门槛 3%。
@@ -1550,6 +1577,11 @@ def tradfi_floor(domain, title, note, kws=None):
     bc = None if mc else bigcap_hit(title, kws)
     _, bfloor, ofloor, b_as_of = _bigcap()
     floor = mfloor if mc else (bfloor if bc else ofloor)
+    # 周报 W50(12-12 用户「照草案改」):诱因是官方公告类权威事件(指数纳入/剔除、并购签约或公司确认、监管正式裁决、CEO 任免)
+    #   不分市值档统一 3%;备注须写「权威事件:<类别>+<一手源>」。传闻/据报/知情人士不算,仍走三档。由来:W49 盲审 RKT 纳入标普 +3.4% 你留生产撤
+    auth = AUTH_RE.search(note or '')
+    if auth:
+        floor = min(floor, AUTH_FLOOR)
     if bc and b_as_of:
         try:
             if (_dt.date.today() - _dt.date.fromisoformat(b_as_of)).days > 14:
@@ -1565,11 +1597,12 @@ def tradfi_floor(domain, title, note, kws=None):
             pass
     if not xs or max(xs) >= floor:
         return None
-    who = (f'超大盘股 {mc} 门槛 {floor:g}%(11-09 用户定)' if mc else
+    who = (f'权威事件({auth.group(1)})门槛 {floor:g}%(12-12 用户定)' if auth else
+           f'超大盘股 {mc} 门槛 {floor:g}%(11-09 用户定)' if mc else
            f'知名大公司 {bc}(bigcap.json,市值≥2000亿美元)门槛 {floor:g}%' if bc else
            f'非知名大公司门槛 {floor:g}%(12-09 用户定:市值前10 3%/≥2000亿美元 5%/其余 {ofloor:g}%;名单漏了的大公司先查市值再补 bigcap.json)')
     return (f'tradfi 单名涨跌 {max(xs)}% < {floor:g}%({who},不足视同无诱因)——'
-            f'改落 log-action.sh note - 留档 "弃建|<标的>|<{floor:g}%…";确需例外 --note 写「低于5%仍建:<理由>」(标记词沿用旧名,对三档都生效)')
+            f'改落 log-action.sh note - 留档 "弃建|<标的>|<{floor:g}%…";诱因是官方公告类权威事件(指数纳入/剔除、并购、监管裁决、CEO 任免)--note 写「权威事件:<类别>+<一手源>」按 3% 判;确需其它例外写「低于5%仍建:<理由>」(标记词沿用旧名,对三档都生效)')
 
 
 MEGA_SRC = re.compile(r'诱因已查[:：]\s*[^,，、/;；\s]+\s*[,，、/]\s*[^,，、/;；\s]+')

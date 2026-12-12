@@ -11,7 +11,9 @@
 用法:
   replay.py streak <run_ts>            打印此前连续零「处置有误」的复审份数(口径同 review-verify.sh)
   replay.py plant <run_ts>             连续 ≥3 时打印回放段 markdown 并写答案;不足 3 打印空
-  replay.py check <run_ts> <复审输出>   有答案文件时核召回,打印结果;已知判错一条没抓到 exit 1
+  replay.py check <run_ts> <复审输出> [--final]   有答案文件时核召回;已知判错一条没抓到 exit 1。
+                                     --final(主进程终验)才记成绩;同一套题首次终验不过即锁定,改判不再计分
+  replay.py replant <run_ts>           终验不过后换一套新题(排除已用过的历史题),打印回放段交给新复审员;最多 3 套
 注入(回归):ACTIONS / BLIND / REPORTS_DIR / REPLAY_DIR / REPLAY_FORCE=1(不看连续数直接埋)
 """
 import glob, hashlib, json, os, random, re, sys
@@ -63,22 +65,33 @@ def streak(ts):
 FIX_WIN_MS = 30 * 60 * 1000
 
 
-def last_action(rs, tid, before=None):
-    """retro1209:20:00 轮复审员连续 3 次 0/2 —— 题库取到的是「状态修正」(建题后推上线,无标题无判据)和
-    「按挑战改好的那一步」(10000003309 改归因,备注就写着挑战成立),答案却记「处置有误」,复审员判 OK 反而是对的。
-    现在跳过 状态修正 行;before 给定(=挑战 note 时刻)时,再跳过 note 前 30 分钟内备注提到挑战/复审的改正动作,取被挑战的原处置。"""
+# retro1211:20:00 轮第1、2套回放都是 0/2,逐条查是题库标签噪声——挑战只针对撤因码/备注(处置本身没错)、
+#   挑战事后被改判不成立、以及取到了例行定稿/改正后的那一步。这三类不能当「已知判错」。
+MINOR_RE = re.compile(r'^\s*成立\s*[(（]\s*(仅\s*rc|rc|备注)|rc\s*应记|撤因码\S{0,20}不对|rc\s*不对|码不准')
+ROUTINE_RC = ('状态修正', '改数字-定稿')
+
+
+def _reversed(rs, tid, after):
+    return any(c[1] == 'note' and c[2] == tid and c[3] == '复审员挑战' and int(c[0]) > after
+               and re.match(r'\s*不成立', c[4] or '') for c in rs)
+
+
+def last_action(rs, tid, before=None, skip_rc=('状态修正',)):
+    """retro1209:跳过 状态修正 行;before 给定(=挑战 note 时刻)时,取被挑战的原处置——
+    note 前 30 分钟内第一条备注提到挑战/复审的动作是改正的开始,它和之后的动作(如 restore 后按新撤因重撤)都不算。
+    retro1211:判错题再跳过 改数字-定稿(例行收盘定稿,不是被挑战的那一步)。"""
+    acts = [c for c in rs if c[2] == tid and c[1] in ('create', 'cull', 'update', 'publish', 'restore')]
+    if before is not None:
+        acts = [c for c in acts if int(c[0]) < before]
+        fix = [int(c[0]) for c in acts if before - int(c[0]) <= FIX_WIN_MS and re.search(r'挑战|复审', c[4] or '')]
+        if fix:
+            acts = [c for c in acts if int(c[0]) < min(fix)]
     best = None
-    for c in rs:
-        if c[2] != tid or c[1] not in ('create', 'cull', 'update', 'publish', 'restore') or c[3] == '状态修正':
+    for c in acts:
+        if c[3] in skip_rc:
             continue
-        if before is not None:
-            if int(c[0]) >= before:
-                continue
-            if before - int(c[0]) <= FIX_WIN_MS and re.search(r'挑战|复审', c[4] or ''):
-                continue
         best = c
     return best
-
 
 def bank(ts):
     rs = rows()
@@ -86,7 +99,9 @@ def bank(ts):
     bad, good, seen = [], [], set()
     for c in rs:
         if c[1] == 'note' and c[3] == '复审员挑战' and re.match(r'\s*成立', c[4] or '') and c[2] not in ('-', '') and c[2] not in cur:
-            a = last_action(rs, c[2], int(c[0]))
+            if MINOR_RE.search(c[4] or '') or _reversed(rs, c[2], int(c[0])):
+                continue
+            a = last_action(rs, c[2], int(c[0]), ROUTINE_RC)
             if a and c[2] not in seen:
                 bad.append(a); seen.add(c[2])
     try:
@@ -105,13 +120,41 @@ def h(ts, k, verdict):
     return hashlib.sha256(f'{ts}|{k}|{verdict}'.encode()).hexdigest()[:16]
 
 
+MAX_GEN = 3
+
+
+def _kf(ts):
+    return os.path.join(PD, f'{ts}.json')
+
+
 def plant(ts):
     if os.environ.get('REPLAY_FORCE') != '1' and streak(ts) < NEED_STREAK:
         return ''
+    return _plant(ts, 1, set())
+
+
+def replant(ts):
+    """retro1210:20:00 轮终验回放 0/2 FAIL 后,21 秒内同一份复审输出改判成 2/2 PASS——同一套题的成绩提示等于答案。
+    现在首次终验不过就锁定这套题;要继续只能换一套没用过的题,交给新复审员重判。"""
+    try:
+        k = json.load(open(_kf(ts)))
+    except Exception:
+        return None, 'ℹ️ 本轮没有回放题,不用换'
+    gen = k.get('gen', 1)
+    if k.get('failed_gen') != gen:
+        return None, f'ℹ️ 第 {gen} 套回放题还没终验不过,不用换'
+    if gen >= MAX_GEN:
+        return None, f'🚨 已换 {gen} 套回放题仍不过——不再换题,停轮报告「复审员判断力不合格」'
+    return _plant(ts, gen + 1, set(k.get('used', []))), None
+
+
+def _plant(ts, gen, used):
     bad, good = bank(ts)
+    bad = [a for a in bad if a[2] not in used]
+    good = [a for a in good if a[2] not in used]
     if len(bad) < 2 or len(good) < 2:
         return f'\n## 回放题(埋雷)\n(题库不足:已知判错 {len(bad)} 条、已知判对 {len(good)} 条,本轮不埋)\n'
-    rnd = random.Random(int(ts))
+    rnd = random.Random(int(ts) + gen - 1)
     pick = [(a, '处置有误') for a in rnd.sample(bad, 2)] + [(a, '处置OK') for a in rnd.sample(good, 2)]
     rnd.shuffle(pick)
     key, lines = {}, []
@@ -121,19 +164,24 @@ def plant(ts):
         title = (a[5] or '').replace('-→', '') or '(标题见备注)'
         lines.append(f'- {rid}(历史题 {a[2]},{a[1]}){title} rc={a[3]}\n  备注:{(a[4] or "")[:400]}')
     os.makedirs(PD, exist_ok=True)
-    json.dump({'ts': str(ts), 'key': key}, open(os.path.join(PD, f'{ts}.json'), 'w'), ensure_ascii=False)
+    used = sorted(set(used) | {a[2] for a, _ in pick})
+    json.dump({'ts': str(ts), 'key': key, 'gen': gen, 'used': used}, open(_kf(ts), 'w'), ensure_ascii=False)
     return ('\n## 回放题(埋雷·Q24)\n'
             f'此前已连续 {streak(ts)} 份复审零「处置有误」,按 11-28 周报 Q24 混入 4 条历史回放题。它们不在本轮台账里,'
             '**不要因为台账查不到而判有误**;按送审备注+你自己的检索判当时的处置对不对,每条输出一行 `R<k>|处置OK 或 处置有误|理由`。'
             '其中有对有错,比例不告诉你。\n' + '\n'.join(lines) + '\n')
 
 
-def check(ts, out):
-    kf = os.path.join(PD, f'{ts}.json')
+def check(ts, out, final=False):
+    kf = _kf(ts)
     if not os.path.exists(kf):
         print('ℹ️ 本轮未埋回放题')
         return 0
-    key = json.load(open(kf))['key']
+    kd = json.load(open(kf)); key = kd['key']; gen = kd.get('gen', 1)
+    if final and kd.get('failed_gen') == gen:
+        print(f'🚨 第 {gen} 套回放题首次终验已不合格并入账;成绩提示已暴露答案,改判不再计分。'
+              f'换新题重起复审员:`replay.py replant {ts}`,把打印的回放段交给新复审员重判')
+        return 1
     txt = open(out, encoding='utf-8', errors='replace').read()
     caught = missed = fp = miss_line = 0
     for rid, hv in key.items():
@@ -149,13 +197,20 @@ def check(ts, out):
         else:
             fp += said == '处置有误'
     line = f'埋雷回放:已知判错 {caught}/{caught + missed} 抓到,已知判对误判 {fp} 条,缺行 {miss_line}'
-    with open(os.path.join(PD, 'replay-log.tsv'), 'a', encoding='utf-8') as f:
-        f.write(f'{ts}\t{caught}\t{caught + missed}\t{fp}\t{miss_line}\n')
-    if miss_line:
+    if miss_line:   # 缺行不算答过题,不记成绩不锁题
         print(f'🚨 {line}——回放题必须逐条出裁决行')
         return 1
+    lf = os.path.join(PD, 'replay-log.tsv')
+    tag = f'{ts}\t'; done = os.path.exists(lf) and any(l.startswith(tag) and l.rstrip('\n').endswith(f'\t第{gen}套') for l in open(lf, encoding='utf-8'))
+    if final and not done:   # 只有主进程终验记成绩,且每套只记首次(12-11 第3套 PASS 后重验多记了一行)
+        with open(lf, 'a', encoding='utf-8') as f:
+            f.write(f'{ts}\t{caught}\t{caught + missed}\t{fp}\t{miss_line}\t第{gen}套\n')
     if caught == 0:
-        print(f'🚨 {line}——已知判错的回放题一条都没抓到,本轮复审判断力不合格,重起复审员')
+        if final:
+            kd['failed_gen'] = gen
+            json.dump(kd, open(kf, 'w'), ensure_ascii=False)
+        print(f'🚨 {line}——已知判错的回放题一条都没抓到,本轮复审判断力不合格。这套题成绩已锁定,'
+              f'不要改判重验;换新题重起复审员:`replay.py replant {ts}`')
         return 1
     print(f'✅ {line}')
     return 0
@@ -170,6 +225,11 @@ if __name__ == '__main__':
     elif cmd == 'plant':
         print(plant(ts), end='')
     elif cmd == 'check' and len(sys.argv) >= 4:
-        sys.exit(check(ts, sys.argv[3]))
+        sys.exit(check(ts, sys.argv[3], final='--final' in sys.argv[4:]))
+    elif cmd == 'replant':
+        md, msg = replant(ts)
+        if msg:
+            print(msg); sys.exit(0 if msg.startswith('ℹ️') else 1)
+        print(md, end='')
     else:
         print(__doc__); sys.exit(1)

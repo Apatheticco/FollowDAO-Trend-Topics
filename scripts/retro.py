@@ -641,7 +641,26 @@ def zero_hit_checks(days=30, now=None):
     if not ts or (now * 1000 - min(ts)) / 86400e3 < days:
         return None
     live = {r[1] for r in hits if len(r) >= 3 and int(r[0]) >= cut}
-    return sorted(n for n in check_inventory() if n not in live)
+    # 周报 W50(12-12):原来只看计数日志最早一行满不满 30 天,新加的检查上线第二天就被判「零拦截满 30 天」进影子
+    #   (macro_expect 12-10 上线、12-11 进影子;12-06 上线的 5 个当晚进影子)。改为每条检查从自己首次在册算起满 days 天。
+    since = check_since(now)
+    return sorted(n for n in check_inventory() if n not in live and since.get(n, now * 1000) <= cut)
+
+
+def check_since(now=None):
+    """{检查名: 首次在册 ms};清单里有、登记表没有的按「现在」登记(从今天起算)。登记表 check-first-seen.tsv:ms\t检查名。"""
+    now = now or time.time()
+    p = _p('CHECK_SINCE', 'check-first-seen.tsv')
+    out = {}
+    for r in _tsv(p):
+        if len(r) >= 2:
+            out.setdefault(r[1], int(r[0]))
+    new = sorted(n for n in check_inventory() if n not in out)
+    if new:
+        with open(p, 'a', encoding='utf-8') as f:
+            for n in new:
+                f.write('%d\t%s\n' % (now * 1000, n)); out[n] = int(now * 1000)
+    return out
 
 
 def user_pinned():

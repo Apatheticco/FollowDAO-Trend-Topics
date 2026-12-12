@@ -21,7 +21,7 @@
     }
   },
   "default_weight": 1,
-  "major_coins_as_of": "2026-12-05 CoinGecko 市值前 40 去掉稳定币(USDT/USDC/USDS/USDE/DAI/RLUSD/USDG/USDY/PYUSD/USYC/USD1)/平台币(LEO/WBT)/RWA 与基金(FIGR_HELOC/XAUT/EURSAFO)后的前 20,另加 USDT/USDC;较 11-28:GRAM 出(1.96B 落到第 38)、SUI 入(2.22B);BTW(Bitway,2.92B)未收:7 天 +149%、24h 成交仅 0.68 亿美元、币安无现货,不算主流,下周再看",
+  "major_coins_as_of": "2026-12-12 CoinGecko 市值前 45 复核,去掉稳定币/平台币(LEO/WBT)/RWA 与基金(FIGR_HELOC/XAUT/EURSAFO/BUIDL/USYC/USDY)后的前 20 不变,另加 USDT/USDC;BTW(Bitway,3.25B,第16)仍未收:周内暴涨、币安无现货,拿不准(按定时轮规则不收,写进报告);UNI(2.29B)为第21名但沿用(未收BTW时仍在前20);GRAM 2.23B、HBAR 2.07B 未入",
   "major_coins": [
     "BTC",
     "ETH",

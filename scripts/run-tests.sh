@@ -14,7 +14,7 @@ export GATE_USAGE="$(mktemp)"
 # 撞名表/等效表(11-10):回归用空表,生产表里登记的词不许影响旧用例,用例也不许往生产表里写
 export DS_CLASH="$(mktemp)" DS_NAMES="$(mktemp)"; echo '{}' > "$DS_NAMES"
 export BLIND_DISAGREE="$(mktemp)"   # retro1130:retro.gather 读盲审分歧,回归默认给空表,免得读到生产数据
-export SHADOW_RETIRE="$(mktemp)" ASKS="$(mktemp)"   # 12-01:retro.py day 会维护影子退役、期满开问——回归不得写生产 shadow-retire.tsv / asks.tsv
+export SHADOW_RETIRE="$(mktemp)" ASKS="$(mktemp)" CHECK_SINCE="$(mktemp)"   # 12-01:retro.py day 会维护影子退役、期满开问——回归不得写生产 shadow-retire.tsv / asks.tsv
 # 11-10:「建题前须有本轮 B0」这道检查读的是生产 b0-latest.json 的新旧——轮外跑回归、B0 超 2 小时时,凡是走 topic.py create 的旧用例
 #   全被它先拦下(11-10 12:30 实测 12 条假失败)。回归里统一关掉;这道检查自己的用例(q1107)用 env -u 单独打开。
 export TS_NO_B0CHECK=1
@@ -331,6 +331,40 @@ _ans 处置有误 处置OK > "$RPD/good.txt"; _ans 处置OK 处置OK > "$RPD/bli
 n=$((n+1)); ACTIONS="$RPD/a.tsv" REPLAY_DIR="$RPD/k" python3 "$D/replay.py" check "$RT" "$RPD/good.txt" >/dev/null || { echo "❌ replay(Q24): 已知判错全抓到应 PASS"; fail=$((fail+1)); }
 n=$((n+1)); ACTIONS="$RPD/a.tsv" REPLAY_DIR="$RPD/k" python3 "$D/replay.py" check "$RT" "$RPD/blind.txt" >/dev/null && { echo "❌ replay(Q24): 已知判错一条没抓到应 FAIL"; fail=$((fail+1)); }
 n=$((n+1)); ACTIONS="$RPD/a.tsv" REPLAY_DIR="$RPD/k" python3 "$D/replay.py" check "$RT" "$RPD/short.txt" >/dev/null && { echo "❌ replay(Q24): 缺 R 行应 FAIL"; fail=$((fail+1)); }
+# retro1210(20:00 轮终验 0/2 FAIL 后 21 秒改判成 2/2 PASS):终验首次不过即锁题、改判不计分;replant 换没用过的新题
+_RL="$TR/rl1210"; mkdir -p "$_RL"
+{ for i in 1 2 3 4; do printf "170000000100$i\tcull\t9200$i\t归因-伪诱因\t撤$i\t-\n170000000200$i\tnote\t9200$i\t复审员挑战\t成立:撤错$i\t-\n"; done
+  for i in 5 6 7 8; do printf "170000000300$i\tcreate\t9200$i\t有诱因-多源\t建$i\t-→涨5%%\n"; done; } > "$_RL/a.tsv"
+for i in 5 6 7 8; do printf "1\tW1\t9200$i\t留\t留\t1\n"; done > "$_RL/b.tsv"
+_rl(){ ACTIONS="$_RL/a.tsv" BLIND="$_RL/b.tsv" REPORTS_DIR="$_RL/rep" REPLAY_DIR="$_RL/k" REPLAY_FORCE=1 python3 "$D/replay.py" "$@"; }
+_rans(){ for k in R1 R2 R3 R4; do id=$(echo "$1" | grep -oE "^- $k\(历史题 [0-9]+" | grep -oE '[0-9]+$'); case "$id" in 9200[1-4]) v="$2";; *) v="$3";; esac; echo "$k|$v|x"; done; }
+_p1=$(_rl plant "$RT"); _rans "$_p1" 处置OK 处置OK > "$_RL/blind.txt"; _rans "$_p1" 处置有误 处置OK > "$_RL/good.txt"
+n=$((n+1)); _rl check "$RT" "$_RL/blind.txt" >/dev/null; _rl check "$RT" "$_RL/good.txt" >/dev/null || { echo "❌ replay(retro1210): 自检(无 --final)不锁题,改对后应 PASS"; fail=$((fail+1)); }
+n=$((n+1)); [ -f "$_RL/k/replay-log.tsv" ] && { echo "❌ replay(retro1210): 自检不应记成绩"; fail=$((fail+1)); }
+n=$((n+1)); _rl check "$RT" "$_RL/blind.txt" --final >/dev/null && { echo "❌ replay(retro1210): 终验 0/2 应 FAIL"; fail=$((fail+1)); }
+n=$((n+1)); _o=$(_rl check "$RT" "$_RL/good.txt" --final); [ $? -ne 0 ] && echo "$_o" | grep -q '已不合格并入账' || { echo "❌ replay(retro1210): 首次终验不过后改判应仍 FAIL(锁题),得 $_o"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(wc -l < "$_RL/k/replay-log.tsv" | tr -d ' ')" = 1 ] || { echo "❌ replay(retro1210): 锁题后改判不应再记成绩"; fail=$((fail+1)); }
+_p2=$(_rl replant "$RT"); _ids1=$(echo "$_p1" | grep -oE '历史题 [0-9]+' | sort); _ids2=$(echo "$_p2" | grep -oE '历史题 [0-9]+' | sort)
+n=$((n+1)); { echo "$_p2" | grep -q R4 && [ -z "$(comm -12 <(echo "$_ids1") <(echo "$_ids2"))" ]; } || { echo "❌ replay(retro1210): replant 应出 4 条没用过的新题"; fail=$((fail+1)); }
+_rans "$_p2" 处置有误 处置OK > "$_RL/good2.txt"
+n=$((n+1)); _rl check "$RT" "$_RL/good2.txt" --final >/dev/null || { echo "❌ replay(retro1210): 新题全判对应 PASS"; fail=$((fail+1)); }
+n=$((n+1)); _rl replant "$RT" | grep -q '不用换' || { echo "❌ replay(retro1210): 新题未不过时不该换题"; fail=$((fail+1)); }
+# retro1211c(20:00 轮第1、2套回放 0/2):题库「已知判错」混进了只挑撤因码/备注的挑战、事后改判不成立的挑战、改正后的那一步和例行定稿
+_RN="$TR/rn1211"; mkdir -p "$_RN"
+{ printf '1700000000100\tcull\t93001\t疑问句-悬念\t撤甲\t-\n1700000000101\tnote\t93001\t复审员挑战\t成立(仅rc):应记灌水\t-\n1700000000102\tnote\t93001\t复审员挑战\t不成立(撤销前记的成立):用户裁定原rc无误\t-\n'
+  printf '1700000000200\tupdate\t93002\t纠错-自纠\t改措辞\t乙\n1700000000201\tnote\t93002\t复审员挑战\t成立:措辞无误,rc 应记「改样式-命名」\t-\n'
+  printf '1700000000300\tcull\t93003\t重复-同标的\t撤丙\t-\n1700000000301\trestore\t93003\t复审员挑战\t挑战成立后纠正撤因\t-\n1700000000302\tcull\t93003\t归因-借源造因\t按真实撤因重撤\t-\n1700000000303\tnote\t93003\t复审员挑战\t成立:撤因有误,原处置撤错方向\t-\n'
+  printf '1700000000400\tcreate\t93004\t有诱因-多源\t建丁CFO表态\t-→丁涨8%%\n1700000000401\tupdate\t93004\t改数字-定稿\t收盘定稿\t丁涨8.5%%\n1700000000402\tupdate\t93004\t改归因\t复审员挑战成立后改归因\t丁评级上调\n1700000000403\tnote\t93004\t复审员挑战\t成立:主因为评级上调\t-\n'; } > "$_RN/a.tsv"
+: > "$_RN/b.tsv"
+_rn=$(ACTIONS="$_RN/a.tsv" BLIND="$_RN/b.tsv" python3 -c "
+import sys;sys.path.insert(0,'$D');import replay
+b,g=replay.bank('1799999999999');print(sorted((a[2],a[1],a[3]) for a in b))")
+n=$((n+1)); [ "$_rn" = "[('93003', 'cull', '重复-同标的'), ('93004', 'create', '有诱因-多源')]" ] || { echo "❌ replay(retro1211c): 题库应剔除仅rc/已改判不成立的挑战、取被挑战的原处置(跳过改正段与例行定稿),得 $_rn"; fail=$((fail+1)); }
+_RD="$TR/rd1211"; mkdir -p "$_RD"
+_rd(){ ACTIONS="$_RL/a.tsv" BLIND="$_RL/b.tsv" REPORTS_DIR="$_RD/rep" REPLAY_DIR="$_RD/k" REPLAY_FORCE=1 python3 "$D/replay.py" "$@"; }
+_p9=$(_rd plant "$RT"); _rans "$_p9" 处置有误 处置OK > "$_RD/good.txt"
+_rd check "$RT" "$_RD/good.txt" --final >/dev/null; _rd check "$RT" "$_RD/good.txt" --final >/dev/null
+n=$((n+1)); [ "$(wc -l < "$_RD/k/replay-log.tsv" | tr -d ' ')" = 1 ] || { echo "❌ replay(retro1211c): 同一套题通过后重验不应再记成绩"; fail=$((fail+1)); }
 # retro1209(20:00 轮复审员连续 3 次 0/2 abort):题库曾取「状态修正」行和「按挑战改好的那一步」当已知判错——应取被挑战的原处置
 _RB="$TR/rb1209"; mkdir -p "$_RB"
 { printf '1700000000100\tcreate\t91001\t有诱因-多源\t借前日诱因\t-→甲唱衰后反弹\n1700000000101\tupdate\t91001\t状态修正\t建题后推status=0\t-\n'
@@ -1757,6 +1791,49 @@ ok,mid,partial=lp.send_payload({'main':'m','threads':['r1'],'attach':[],'run_ts'
 assert ok and partial=='', (ok,partial,len(calls))
 EOF
 
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ lark-push(retro1211): 429 连续 4 次后第 5 次重试应成功;连续调用要错开≥1.2 秒"; fail=$((fail+1)); }
+import importlib.util,os,time
+D=os.path.expanduser('~/.trend-scout')
+sp=importlib.util.spec_from_file_location('lp',os.path.join(D,'lark-push.py')); lp=importlib.util.module_from_spec(sp); sp.loader.exec_module(lp)
+os.environ['LARK_RETRY_SCALE']='0'; seq=[(1,{},'TAT endpoint rate limited (HTTP 429)')]*4+[(0,{'ok':1},'')]; calls=[]
+real=lp._cli; lp._cli=lambda a,**k:(calls.append(a),seq[len(calls)-1])[1]
+rc,d,e=lp._cli_retry(['x']); assert rc==0 and len(calls)==5, (rc,len(calls))
+os.environ['LARK_RETRY_SCALE']='1'; ts=[]
+lp.subprocess.run=lambda *a,**k:(ts.append(time.time()),type('P',(),{'stdout':'{}','stderr':'','returncode':0})())[1]
+lp._cli=real; real(['a']); real(['b'])
+assert ts[1]-ts[0]>=1.15, ts
+EOF
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ lark-push(retro1211b): 线程段 R2 失败应落 -partial 待补发,retry 只补 R2 到原消息、幂等键沿用 r2"; fail=$((fail+1)); }
+import importlib.util,os,tempfile,glob,json
+D=os.path.expanduser('~/.trend-scout')
+sp=importlib.util.spec_from_file_location('lp',os.path.join(D,'lark-push.py')); lp=importlib.util.module_from_spec(sp); sp.loader.exec_module(lp)
+os.environ['LARK_RETRY_SCALE']='0'; T=tempfile.mkdtemp(); lp.REAL=T; calls=[]; fail_r2=[True]
+def fake(a,**k):
+    calls.append(a)
+    if '+messages-send' in a: return 0,{'data':{'message_id':'om_main'}},''
+    if '+messages-reply' in a and a[a.index('--idempotency-key')+1].endswith('-r2') and fail_r2[0]: return 1,{},'TAT endpoint rate limited (HTTP 429)'
+    return 0,{},''
+lp._cli=fake; lp._msg_id=lambda d:'om_main'; lp.cfg_load=lambda:{'chat_id':'c'}; lp.log_push=lambda *a,**k:None
+ok,mid,err=lp.send_payload({'main':'m','threads':['r1','r2','r3'],'attach':[],'run_ts':7,'kind':'round','force':True},{'chat_id':'c'})
+assert ok and err.startswith('R2'), err
+fs=glob.glob(os.path.join(T,'lark-pending','*-partial.json')); assert len(fs)==1, fs
+p=json.load(open(fs[0])); assert p['threads']==['r2'] and p['thread_idx']==[2] and p['reply_to']=='om_main', p
+fail_r2[0]=False; calls.clear()
+assert lp.cmd_retry([])==0
+assert not glob.glob(os.path.join(T,'lark-pending','*.json'))
+assert len(calls)==1 and '+messages-reply' in calls[0] and calls[0][calls[0].index('--message-id')+1]=='om_main' and calls[0][calls[0].index('--idempotency-key')+1]=='ts-7-round-r2', calls
+EOF
+# 周报W50(12-12 用户「照草案改」):官方公告类权威事件(指数纳入/剔除、并购、监管裁决、CEO 任免)不分市值档 3%;须备注「权威事件:<类别>+<一手源>」,据报不算
+n=$((n+1)); env -u TS_TRADFI_OTHER python3 - <<'EOF' || { echo "❌ topic.tradfi_floor(W50): 权威事件备注应按 3% 判,无标记/据报仍按三档,<3% 仍拦"; fail=$((fail+1)); }
+import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
+import topic
+t='签署并购协议，Rocket收涨3.4%'
+assert topic.tradfi_floor('tradfi',t,'有诱因-多源')
+assert topic.tradfi_floor('tradfi',t,'权威事件:并购+公司8-K公告') is None
+assert topic.tradfi_floor('tradfi',t,'权威事件:据报洽谈')
+assert topic.tradfi_floor('tradfi','签署并购协议，Rocket收涨2.4%','权威事件:并购+公司8-K公告')
+assert topic.tradfi_floor('tradfi','FDA批准新药，Foo收涨3.1%','权威事件:FDA+FDA官网公告') is None
+EOF
 # ── v3.7.9 每晚复盘 10-20:改样式-命名误用 / --pct 标签自带百分数 ──────────────
 n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(v3.7.9): 改样式-命名新增数字/价格腿应拦,纯措辞与「仅措辞」放行"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
@@ -2745,24 +2822,32 @@ n=$((n+1)); { echo "$_sh1" | grep -q '影子退役中的检查命中' && echo "$
 _old=$(( $(date +%s) - 40*86400 ))000; _now2=$(date +%s)000
 printf '%s\tlint:疑问句\t拦\tcreate\t-\tx\n' "$_old" > "$_SH/h2.tsv"; printf '%s\tkw_count\t拦\tcreate\t-\tx\n' "$_now2" >> "$_SH/h2.tsv"
 : > "$_SH/s2.tsv"
-_sh2=$(cd "$D" && CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s2.tsv" ASKS="$_SH/asks.tsv" python3 -c '
+for _c in kw_count "lint:疑问句" zero_chk pin_chk; do printf '%s\t%s\n' "$_old" "$_c"; done > "$_SH/since.tsv"   # 周报W50:零拦截按各检查首次在册日算,旧用例的检查都设为 40 天前在册
+_sh2=$(cd "$D" && CHECK_SINCE="$_SH/since.tsv" CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s2.tsv" ASKS="$_SH/asks.tsv" python3 -c '
 import retro
 retro.check_inventory = lambda: {"kw_count", "lint:疑问句", "zero_chk"}
 print("\n".join(retro.shadow_cycle()))' 2>&1)
 n=$((n+1)); { echo "$_sh2" | grep -q '新进影子期 2 个:lint:疑问句、zero_chk' && grep -q $'\t影子\tzero_chk\t' "$_SH/s2.tsv" && ! grep -q 'kw_count' "$_SH/s2.tsv"; } || { echo "❌ retro.shadow_cycle(学习回路2): 近 30 天零拦截的应自动进影子期、有拦截的不进,得: $_sh2"; fail=$((fail+1)); }
 printf '%s\t影子\tzero_chk\tx\n' "$(( $(date +%s) - 15*86400 ))000" > "$_SH/s3.tsv"
-_sh3=$(cd "$D" && CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s3.tsv" ASKS="$_SH/asks.tsv" ASK_NO_SEND=1 python3 -c '
+_sh3=$(cd "$D" && CHECK_SINCE="$_SH/since.tsv" CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s3.tsv" ASKS="$_SH/asks.tsv" ASK_NO_SEND=1 python3 -c '
 import retro
 retro.check_inventory = lambda: {"kw_count", "zero_chk"}
 print("\n".join(retro.shadow_cycle()))' 2>&1)
 n=$((n+1)); { echo "$_sh3" | grep -q 'zero_chk:影子期满 0 命中 → 已开「要你定」Q' && grep -q $'\t待删问\tzero_chk\tQ' "$_SH/s3.tsv" && grep -q '删除检查 zero_chk' "$_SH/asks.tsv"; } || { echo "❌ retro.shadow_cycle(学习回路2): 影子期满 0 命中应开问默认删除并记「待删问」,得: $_sh3"; fail=$((fail+1)); }
 # pinned1205(12-05 用户「按你的建议」):用户亲定门槛零拦截也不进影子;已在影子的自动恢复
 printf 'pin_chk\t用户定\n' > "$_SH/pin.tsv"; printf '%s\t影子\tpin_chk\tx\n' "$_now2" > "$_SH/s4.tsv"
-_sh4=$(cd "$D" && CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s4.tsv" USER_PINNED="$_SH/pin.tsv" ASKS="$_SH/asks.tsv" python3 -c '
+_sh4=$(cd "$D" && CHECK_SINCE="$_SH/since.tsv" CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s4.tsv" USER_PINNED="$_SH/pin.tsv" ASKS="$_SH/asks.tsv" python3 -c '
 import retro
 retro.check_inventory = lambda: {"kw_count", "zero_chk", "pin_chk"}
 print("\n".join(retro.shadow_cycle()))' 2>&1)
 n=$((n+1)); { echo "$_sh4" | grep -q '用户亲定门槛恢复拦截 1 个:pin_chk' && echo "$_sh4" | grep -q '新进影子期 1 个:zero_chk' && [ "$(tail -1 "$_SH/s4.tsv" | cut -f2,3)" != "$(printf '影子\tpin_chk')" ] && grep -q $'\t恢复\tpin_chk\t' "$_SH/s4.tsv"; } || { echo "❌ pinned1205: 用户亲定门槛应恢复且不再进影子,得: $_sh4"; fail=$((fail+1)); }
+# 周报W50(12-12):新上线的检查不能因「计数日志最早一行满 30 天」就进影子——macro_expect 12-10 上线、12-11 进了影子
+: > "$_SH/s5.tsv"; printf '%s\tkw_count\n%s\tnew_chk\n' "$_old" "$_now2" > "$_SH/since5.tsv"
+_sh5=$(cd "$D" && CHECK_SINCE="$_SH/since5.tsv" CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s5.tsv" ASKS="$_SH/asks.tsv" python3 -c '
+import retro
+retro.check_inventory = lambda: {"kw_count", "new_chk", "unreg_chk"}
+print(retro.zero_hit_checks())' 2>&1)
+n=$((n+1)); { [ "$_sh5" = "[]" ] && grep -q $'\tunreg_chk$' "$_SH/since5.tsv"; } || { echo "❌ retro(W50): 刚上线/未登记的检查不应判零拦截满30天,未登记的应自动登记,得: $_sh5"; fail=$((fail+1)); }
 rm -rf "$_SH"
 # 12-01 起 eval-build.py 不进 Evose 包(本机题库回放):沙箱里没有这个脚本就整段跳过、不计数
 if [ -f "$D/eval-build.py" ]; then
@@ -3058,6 +3143,15 @@ f=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'按现标题�
 g=t.cull_title_drift({'id':502,'title':'同一标题'},'','$_MG/b0.json') is None and t.cull_title_drift({'id':503,'title':'x'},'','$_MG/b0.json') is None
 print(a,b,c,d,e,f,g)"); rm -rf "$_MG"
 n=$((n+1)); [ "$_mg" = "True True True True True True True" ] || { echo "❌ w49s45_1205[超大盘撤题护栏/撤前标题漂移]: 得 $_mg"; fail=$((fail+1)); }
+# ── retro1210:宏观数据题标题写「超/低于预期」须备注「预期已核:<源> 实际X/预期Y」(10000004333 CPI 2.9%=预期却写超预期) ──
+_me=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+a=t.macro_expect('11月核心CPI同比2.9%超预期，1月加息概率升至80%','源=突发库摘要') is not None
+b=t.macro_expect('11月核心CPI同比2.9%超预期，1月加息概率升至80%','预期已核:金十 实际2.9%/预期2.8%') is None
+c=t.macro_expect('11月核心CPI升至2.9%创5月来新高，1月加息概率80%','') is None and t.macro_expect('博通营收超预期，AVGO盘后涨4.4%','') is None
+print(a,b,c)")
+n=$((n+1)); [ "$_me" = "True True True" ] || { echo "❌ retro1210[宏观数据超预期须核一手预期值]: 得 $_me"; fail=$((fail+1)); }
 # ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(crypto 线上下 3pp/10% 线上 1pp 内)须先复测;12-09 线 50→60,用例读数随之上移 ──
 _nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
