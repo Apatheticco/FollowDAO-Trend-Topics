@@ -91,7 +91,15 @@ def main():
     ap.add_argument('--keep-file')
     ap.add_argument('--out')
     ap.add_argument('--ack-drift', default='')
-    a = ap.parse_args()
+    # 12-13 16:00 轻扫:报错提示教的 --keep "-|无|…" 以「-」开头被 argparse 当成选项拒掉;并成 --keep=… 再解析
+    argv, i = [], 0
+    raw = sys.argv[1:]
+    while i < len(raw):
+        if raw[i] == '--keep' and i + 1 < len(raw) and raw[i + 1].startswith('-') and not raw[i + 1].startswith('--'):
+            argv.append('--keep=' + raw[i + 1]); i += 2
+        else:
+            argv.append(raw[i]); i += 1
+    a = ap.parse_args(argv)
     keeps = list(a.keep)
     if a.keep_file:
         keeps += [l.strip() for l in open(a.keep_file, encoding='utf-8') if l.strip() and not l.startswith('#')]

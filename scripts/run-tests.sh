@@ -14,7 +14,7 @@ export GATE_USAGE="$(mktemp)"
 # 撞名表/等效表(11-10):回归用空表,生产表里登记的词不许影响旧用例,用例也不许往生产表里写
 export DS_CLASH="$(mktemp)" DS_NAMES="$(mktemp)"; echo '{}' > "$DS_NAMES"
 export BLIND_DISAGREE="$(mktemp)"   # retro1130:retro.gather 读盲审分歧,回归默认给空表,免得读到生产数据
-export SHADOW_RETIRE="$(mktemp)" ASKS="$(mktemp)" CHECK_SINCE="$(mktemp)"   # 12-01:retro.py day 会维护影子退役、期满开问——回归不得写生产 shadow-retire.tsv / asks.tsv
+export SHADOW_RETIRE="$(mktemp)" ASKS="$(mktemp)" CHECK_SINCE="$(mktemp)" BLIND_NO_FACTS=1   # W50:盲审抽题的实测读数要联网,回归里关掉(单测另验 blind_facts)   # 12-01:retro.py day 会维护影子退役、期满开问——回归不得写生产 shadow-retire.tsv / asks.tsv
 # 11-10:「建题前须有本轮 B0」这道检查读的是生产 b0-latest.json 的新旧——轮外跑回归、B0 超 2 小时时,凡是走 topic.py create 的旧用例
 #   全被它先拦下(11-10 12:30 实测 12 条假失败)。回归里统一关掉;这道检查自己的用例(q1107)用 env -u 单独打开。
 export TS_NO_B0CHECK=1
@@ -1834,6 +1834,39 @@ assert topic.tradfi_floor('tradfi',t,'权威事件:据报洽谈')
 assert topic.tradfi_floor('tradfi','签署并购协议，Rocket收涨2.4%','权威事件:并购+公司8-K公告')
 assert topic.tradfi_floor('tradfi','FDA批准新药，Foo收涨3.1%','权威事件:FDA+FDA官网公告') is None
 EOF
+# 周报W50(12-12 用户「盲审题面附上关键事实，改吧」):留撤一律附中性实测读数;美股按美东交易日、周末归周五;created_at 是北京时间字符串
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ blind_facts(W50): 实测读数口径不对(交易日/前收/24h 窗口/无代码/取数失败对称)"; fail=$((fail+1)); }
+import os,sys,datetime as dt; sys.path.insert(0,os.path.expanduser('~/.trend-scout'))
+import blind_facts as bf
+bars=lambda s,d:[(dt.date(2026,12,3),101.12),(dt.date(2026,12,4),102.46),(dt.date(2026,12,7),110.0)]
+# 12-07 周一 10:51 北京 = 美东周日 → 归 12-04 周五
+assert bf.facts_of('tradfi','2026-12-07 10:51:00',['SNDK','Sandisk'],bars_fn=bars)=='实测:SNDK 12-04 常规盘收盘 +1.3%(前收 12-03)', bf.facts_of('tradfi','2026-12-07 10:51:00',['SNDK'],bars_fn=bars)
+kl=lambda s,st,n:[[0,'100',0,0,'100']]+[[0,'0',0,0,'100']]*23+[[0,'0',0,0,'150']]+[[0,'0',0,0,'150']]*7+[[0,'0',0,0,'120']]
+assert bf.facts_of('crypto','2026-12-11 20:09:00',['EVAA'],kl_fn=kl)=='实测:EVAA 建题前24h +50%、建题后8h -20%'
+assert bf.facts_of('tradfi','2026-12-09 17:06:00',['耐克森','Viakable'])=='实测:无可交易代码'
+def boom(*a): raise RuntimeError('x')
+assert bf.facts_of('crypto','2026-12-11 20:09:00',['ACE'],kl_fn=boom)=='实测:ACE 取数失败'
+assert bf.tickers('tradfi',['AI','CEO','MU','000660.KS'])==['MU','000660.KS']
+EOF
+# 12-13 16:00 轻扫:review-packet.py 报错提示教的 --keep "-|无|…" 被 argparse 拒(以「-」开头);修后两种写法都收
+n=$((n+1)); _rp=$(cd "$D" && python3 - <<'EOF' 2>&1
+import sys, os, importlib.util
+spec = importlib.util.spec_from_file_location('rp', os.path.join(os.getcwd(), 'review-packet.py'))
+rp = importlib.util.module_from_spec(spec); spec.loader.exec_module(rp)
+import argparse
+seen = {}
+orig = argparse.ArgumentParser.parse_args
+def fake(self, args=None, ns=None):
+    a = orig(self, args, ns); seen['keep'] = a.keep; raise SystemExit(0)
+argparse.ArgumentParser.parse_args = fake
+for argv in (['x', '1', '--keep', '-|无|本轮撤题无同类留题'], ['x', '1', '--keep=-|无|理由', '--keep', '123|标题|理由']):
+    sys.argv = argv
+    try: rp.main()
+    except SystemExit: pass
+    print(seen.get('keep'))
+EOF
+)
+echo "$_rp" | grep -q "^\['-|无|本轮撤题无同类留题'\]$" && echo "$_rp" | grep -q "^\['-|无|理由', '123|标题|理由'\]$" || { echo "❌ review-packet(12-13): --keep 以「-」开头应被收下"; echo "$_rp" | tail -3; fail=$((fail+1)); }
 # ── v3.7.9 每晚复盘 10-20:改样式-命名误用 / --pct 标签自带百分数 ──────────────
 n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(v3.7.9): 改样式-命名新增数字/价格腿应拦,纯措辞与「仅措辞」放行"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')

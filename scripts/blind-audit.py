@@ -103,6 +103,11 @@ def cmd_sample(a):
               'keywords': t.get('keywords'), 'created_at': t.get('created_at'), 'prod': '留' if t['status'] == 0 else '撤',
               'context': context_of(mc.get(str(t['id']))) if t['status'] == 3 else ''}
              for i, t in enumerate(pick)]
+    # 周报 W50(12-12 用户「盲审题面附上关键事实，改吧」):留题撤题一律附行情原始数据算的中性读数,不抄生产备注
+    if not os.environ.get('BLIND_NO_FACTS'):
+        import blind_facts
+        for x in items:
+            x['facts'] = blind_facts.facts_of(x['domain'], x['created_at'], x['keywords'])
     os.makedirs(BD, exist_ok=True)
     json.dump({'week': wk, 'sampled_at': int(time.time() * 1000), 'items': items}, open(path, 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
@@ -174,7 +179,8 @@ def cmd_post_chunk(a):
     L = [f'🔍 **今日盲审 {wk} 第 {nxt}/{len(chunks)} 组**({len(items)} 题,只看题面判「留」还是「撤」,约 1 分钟)',
          f'回复:**盲审 {wk}-{nxt} 撤 {items[0]["n"]}**(写题号,没列的都算留);全留回 **盲审 {wk}-{nxt} 全留**。']
     for x in items:
-        L.append(f"{x['n']}. [{'币' if x['domain'] == 'crypto' else '美股/宏观'}] {x['title']}" + (f"({x['context']})" if x.get('context') else ''))
+        L.append(f"{x['n']}. [{'币' if x['domain'] == 'crypto' else '美股/宏观'}] {x['title']}" + (f"({x['context']})" if x.get('context') else '')
+                 + (f"\n　　{x['facts']}" if x.get('facts') else ''))
     if pend:
         L.append(f'(第 {"、".join(map(str, pend))} 组还没回,可以一起回:盲审 {wk}-<组号> …)')
     if _send('\n'.join(L), f'blind-{wk}-{nxt}'):
@@ -191,7 +197,8 @@ def cmd_post(a):
          f'回复：**盲审 {wk} 撤 3,7,12**（没列的都算留）；全留回 **盲审 {wk} 全留**。结果进周报「资格线·盲审一致率」。']
     for x in b['items']:
         L.append(f"{x['n']}. [{'币' if x['domain'] == 'crypto' else '美股/宏观'}] {x['title']}"
-                 + (f"（{x['context']}）" if x.get('context') else ''))
+                 + (f"（{x['context']}）" if x.get('context') else '')
+                 + (f"\n　　{x['facts']}" if x.get('facts') else ''))
     msg = '\n'.join(L)
     if '--dry' in a or os.environ.get('ASK_NO_SEND'):
         print(msg)
