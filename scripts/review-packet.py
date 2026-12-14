@@ -207,12 +207,17 @@ def main():
         import replay
         _rp = replay.plant(a.run_ts)
         if _rp:
-            L.append(_rp.rstrip('\n') + '\n回放题每条一行:R<k>|处置OK 或 处置有误|<理由>(R 行不计入 LEDGER/AUDITED)')
+            L.append(_rp.rstrip('\n') + replay.R_TAIL)
     except Exception as e:
         L.append(f'\n(回放题生成失败:{e})')
     txt = '\n'.join(L) + '\n'
     if a.out:
         open(a.out, 'w', encoding='utf-8').write(txt)
+        try:   # retro1214:记下清单路径,replant 换题时直接写回这份清单
+            import replay
+            replay.remember_packet(a.run_ts, a.out)
+        except Exception:
+            pass
         print(f'✔ 送审清单 → {a.out}(建 {len(creates)} / 撤 {len(culls)} / 改 {len(updates)} / note {len(notes)},共 {len(rs)} 行)')
     else:
         print(txt)

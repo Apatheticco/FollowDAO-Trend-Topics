@@ -349,6 +349,14 @@ n=$((n+1)); { echo "$_p2" | grep -q R4 && [ -z "$(comm -12 <(echo "$_ids1") <(ec
 _rans "$_p2" 处置有误 处置OK > "$_RL/good2.txt"
 n=$((n+1)); _rl check "$RT" "$_RL/good2.txt" --final >/dev/null || { echo "❌ replay(retro1210): 新题全判对应 PASS"; fail=$((fail+1)); }
 n=$((n+1)); _rl replant "$RT" | grep -q '不用换' || { echo "❌ replay(retro1210): 新题未不过时不该换题"; fail=$((fail+1)); }
+# retro1214(12-14 17:00 轻扫):replant 只打印新题、不改送审清单,第二位复审员审的还是旧题、那套成绩作废;改为 plant 时记清单路径、replant 直接写回
+_RP="$TR/rp1214"; mkdir -p "$_RP"; cp "$_RL/a.tsv" "$_RL/b.tsv" "$_RP/"
+_rp(){ ACTIONS="$_RP/a.tsv" BLIND="$_RP/b.tsv" REPORTS_DIR="$_RP/rep" REPLAY_DIR="$_RP/k" REPLAY_FORCE=1 python3 "$D/replay.py" "$@"; }
+_q1=$(_rp plant "$RT"); { echo "# 送审清单头"; echo "- 10000000001 create x"; echo "$_q1"; echo "回放题每条一行:R<k>|处置OK 或 处置有误|<理由>(R 行不计入 LEDGER/AUDITED)"; } > "$_RP/packet.md"
+(cd "$D" && REPLAY_DIR="$_RP/k" python3 -c "import replay,sys; replay.remember_packet(sys.argv[1], sys.argv[2])" "$RT" "$_RP/packet.md")
+_rans "$_q1" 处置OK 处置OK > "$_RP/blind.txt"; _rp check "$RT" "$_RP/blind.txt" --final >/dev/null
+_q2=$(_rp replant "$RT"); _o1=$(echo "$_q1" | grep -oE '历史题 [0-9]+' | sort); _n2=$(grep -oE '历史题 [0-9]+' "$_RP/packet.md" | sort)
+n=$((n+1)); { echo "$_q2" | grep -q '已把第 2 套回放题写回送审清单' && [ -z "$(comm -12 <(echo "$_o1") <(echo "$_n2"))" ] && [ "$(echo "$_n2" | grep -c .)" = 4 ] && grep -q '^# 送审清单头' "$_RP/packet.md" && [ "$(grep -c '^回放题每条一行' "$_RP/packet.md")" = 1 ]; } || { echo "❌ replay(retro1214): replant 应把新回放段写回送审清单、替换旧题并保留清单正文"; fail=$((fail+1)); }
 # retro1211c(20:00 轮第1、2套回放 0/2):题库「已知判错」混进了只挑撤因码/备注的挑战、事后改判不成立的挑战、改正后的那一步和例行定稿
 _RN="$TR/rn1211"; mkdir -p "$_RN"
 { printf '1700000000100\tcull\t93001\t疑问句-悬念\t撤甲\t-\n1700000000101\tnote\t93001\t复审员挑战\t成立(仅rc):应记灌水\t-\n1700000000102\tnote\t93001\t复审员挑战\t不成立(撤销前记的成立):用户裁定原rc无误\t-\n'
@@ -3158,8 +3166,11 @@ PYEOF
 _oc=$(cd "$D" && COVERAGE_MACRO_KLINES="$_OK" python3 -W ignore -c "
 import importlib.util as u;s=u.spec_from_file_location('c','coverage.py');c=u.module_from_spec(s);s.loader.exec_module(c)
 m=[(a,b,int(lv)) for a,b,lv,_,_ in c.macro_milestones() if a in ('CL=F','BZ=F')]
-print(m, any('BZ=F 只有 Yahoo' in x for x in c.BLIND))"); rm -f "$_OK"
-n=$((n+1)); [ "$_oc" = "[('CL=F', '新低', 80)] True" ] || { echo "❌ w49s3_1205[原油关口OKX为主]: 只 Yahoo 破的不计并进 BLIND、OKX 破的报;得 $_oc"; fail=$((fail+1)); }
+print(m, any('BZ=F 只有 Yahoo' in x for x in c.MBLIND), c.BLIND==[])"); rm -f "$_OK"
+n=$((n+1)); [ "$_oc" = "[('CL=F', '新低', 80)] True True" ] || { echo "❌ w49s3_1205[原油关口OKX为主]: 只 Yahoo 破的不计并进 MBLIND(不进币侧 BLIND)、OKX 破的报;得 $_oc"; fail=$((fail+1)); }
+# ── retro1213: 大宗关口两源不一致只报「半盲=大宗」,不得打印「币侧未对账/半盲=币」(12-07~12-13 四轮被误导重跑、清单误记币侧半盲) ──
+_rb=$(grep -c "' 半盲=大宗' if MBLIND" "$D/coverage.py"); _rb2=$(grep -n "MBLIND.append" "$D/coverage.py" | wc -l | tr -d ' '); _rb3=$(sed -n '/def macro_milestones/,/^def /p' "$D/coverage.py" | grep -c "[^M]BLIND.append")
+n=$((n+1)); [ "$_rb" = "1" ] && [ "$_rb2" = "3" ] && [ "$_rb3" = "0" ] || { echo "❌ retro1213[大宗半盲分开报]: macro_milestones 里的半盲须进 MBLIND、COVERAGE 行标 半盲=大宗;得 label=$_rb mblind=$_rb2 blind_in_macro=$_rb3"; fail=$((fail+1)); }
 # ── w49s45_1205(周报 W49 脚本层④⑤):超大盘股 ≥3% 以缺诱因撤须写两个已查源;撤前标题被系统改写 → 回显新旧标题并拦 ──
 _MG=$(mktemp -d); printf '%s' '{"as_of":"2099-01-01","floor_pct":3,"names":{"SPCX":["SpaceX"],"NVDA":["英伟达"]}}' > "$_MG/m.json"
 printf '%s' '{"fetched_at":"2099-01-01T00:00:00","topics":[{"id":501,"title":"旧标题 MSTR跌5%"},{"id":502,"title":"同一标题"}]}' > "$_MG/b0.json"

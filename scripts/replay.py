@@ -13,7 +13,9 @@
   replay.py plant <run_ts>             连续 ≥3 时打印回放段 markdown 并写答案;不足 3 打印空
   replay.py check <run_ts> <复审输出> [--final]   有答案文件时核召回;已知判错一条没抓到 exit 1。
                                      --final(主进程终验)才记成绩;同一套题首次终验不过即锁定,改判不再计分
-  replay.py replant <run_ts>           终验不过后换一套新题(排除已用过的历史题),打印回放段交给新复审员;最多 3 套
+  replay.py replant <run_ts>           终验不过后换一套新题(排除已用过的历史题),打印回放段交给新复审员;最多 3 套。
+                                     retro1214:送审清单路径在 plant 时由 review-packet.py 记下,replant 直接把新回放段
+                                     写回那份清单(替换旧回放段),交给新复审员的就是这份文件;找不到清单才需手工替换
 注入(回归):ACTIONS / BLIND / REPORTS_DIR / REPLAY_DIR / REPLAY_FORCE=1(不看连续数直接埋)
 """
 import glob, hashlib, json, os, random, re, sys
@@ -121,6 +123,27 @@ def h(ts, k, verdict):
 
 
 MAX_GEN = 3
+R_TAIL = '\n回放题每条一行:R<k>|处置OK 或 处置有误|<理由>(R 行不计入 LEDGER/AUDITED)'
+SEC = '\n## 回放题'
+
+
+def remember_packet(ts, path):
+    """review-packet.py 写完清单后调用:把清单路径记进答案文件,replant 时写回。"""
+    try:
+        k = json.load(open(_kf(ts)))
+    except Exception:
+        return
+    k['packet'] = os.path.abspath(path)
+    json.dump(k, open(_kf(ts), 'w'), ensure_ascii=False)
+
+
+def _rewrite_packet(path, md):
+    txt = open(path, encoding='utf-8').read()
+    i = txt.find(SEC)
+    if i < 0:
+        return False
+    open(path, 'w', encoding='utf-8').write(txt[:i] + '\n' + md.strip('\n') + R_TAIL + '\n')
+    return True
 
 
 def _kf(ts):
@@ -145,10 +168,17 @@ def replant(ts):
         return None, f'ℹ️ 第 {gen} 套回放题还没终验不过,不用换'
     if gen >= MAX_GEN:
         return None, f'🚨 已换 {gen} 套回放题仍不过——不再换题,停轮报告「复审员判断力不合格」'
-    return _plant(ts, gen + 1, set(k.get('used', []))), None
+    md = _plant(ts, gen + 1, set(k.get('used', [])), k.get('packet'))
+    pk = k.get('packet')
+    if pk and os.path.exists(pk) and SEC in md and _rewrite_packet(pk, md):
+        md += f'\n✔ 已把第 {gen + 1} 套回放题写回送审清单 {pk}(旧回放段已替换)——新复审员直接读这份清单\n'
+    else:
+        md += ('\n⚠️ 没找到可写回的送审清单:必须把上面的回放段替换进送审清单的「## 回放题」段再交给新复审员,'
+               '否则它审的还是旧题、这套成绩作废\n')
+    return md, None
 
 
-def _plant(ts, gen, used):
+def _plant(ts, gen, used, packet=None):
     bad, good = bank(ts)
     bad = [a for a in bad if a[2] not in used]
     good = [a for a in good if a[2] not in used]
@@ -165,7 +195,10 @@ def _plant(ts, gen, used):
         lines.append(f'- {rid}(历史题 {a[2]},{a[1]}){title} rc={a[3]}\n  备注:{(a[4] or "")[:400]}')
     os.makedirs(PD, exist_ok=True)
     used = sorted(set(used) | {a[2] for a, _ in pick})
-    json.dump({'ts': str(ts), 'key': key, 'gen': gen, 'used': used}, open(_kf(ts), 'w'), ensure_ascii=False)
+    kd = {'ts': str(ts), 'key': key, 'gen': gen, 'used': used}
+    if packet:
+        kd['packet'] = packet
+    json.dump(kd, open(_kf(ts), 'w'), ensure_ascii=False)
     return ('\n## 回放题(埋雷·Q24)\n'
             f'此前已连续 {streak(ts)} 份复审零「处置有误」,按 11-28 周报 Q24 混入 4 条历史回放题。它们不在本轮台账里,'
             '**不要因为台账查不到而判有误**;按送审备注+你自己的检索判当时的处置对不对,每条输出一行 `R<k>|处置OK 或 处置有误|理由`。'

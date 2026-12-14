@@ -27,6 +27,7 @@ TK = re.compile(r'^(?:[A-Z]{1,5}(?:\.[A-Z]{1,2})?|\d{4,6}\.(?:KS|KQ|T|TW|HK|SS|S
 NOT_TICKER = {'AI', 'CPI', 'PPI', 'GDP', 'ETF', 'IPO', 'WTI', 'USD', 'KOSPI', 'HBM', 'DRAM', 'CEO', 'SEC', 'FED', 'OI', 'TVL', 'RWA', 'NFT'}
 CORP = re.compile(r'\b(inc|corp|corporation|ltd|limited|holdings|co|plc|class a|ordinary shares)\b\.?', re.I)
 BLIND = []
+MBLIND = []   # retro1213: 大宗关口两源不一致/日线取数失败,与币侧半盲分开报(原混在 BLIND 里打印「币侧未对账」误导重跑)
 REJECT_WHY = {}   # retro1123:弃建被读数闸拒收时的原因,报漏时带出
 # 10-30 retro:费半ETF -7.4%、纳指 -3% 无题无弃建,复审员才抓到——个股池按 |x|≥10% 对账,指数级大跌永远进不了线。
 # 这是对账线(过线=要么建、要么写弃建理由),不是建题线;建题仍按 gates 双要素/诱因质量判
@@ -546,13 +547,13 @@ def macro_milestones(days=None):
                     out.append((sym, kd, lv, ex, since))
                 for kd, lv, ex, _ in my or []:
                     if not any(kd == a and lv == b for a, b, _, _ in mo):
-                        BLIND.append(f'{sym} 只有 Yahoo 显示{kd}关口 {lv:g}(极值 {ex:g}),OKX {OKX_MACRO[sym]} 没破——疑换月串价,不计')
+                        MBLIND.append(f'{sym} 只有 Yahoo 显示{kd}关口 {lv:g}(极值 {ex:g}),OKX {OKX_MACRO[sym]} 没破——疑换月串价,不计')
                 continue
             if allk is None or my is not None:
-                BLIND.append(f'{sym} OKX 日线取数失败,退回 Yahoo 期货(可能换月串价,建题前用金十/OKX 核)')
+                MBLIND.append(f'{sym} OKX 日线取数失败,退回 Yahoo 期货(可能换月串价,建题前用金十/OKX 核)')
         if my is None:
             if allk is None:
-                BLIND.append(f'{sym} 日线取数失败(关口新高低未核)')
+                MBLIND.append(f'{sym} 日线取数失败(关口新高低未核)')
             continue
         for kd, lv, ex, since in my:
             out.append((sym, kd, lv, ex, since))
@@ -776,7 +777,9 @@ def main():
         print('⏸ 冻结合约不算过线(行情超过 30 分钟没更新,多半下架结算/停牌;要写这个币改用现货或 Gate 实测):' + '、'.join(STALE))
     if BLIND:
         print('⚠️ 半盲:' + ';'.join(BLIND) + ' ——币侧未对账,隔几分钟重跑,不得据此报漏=0')
-    print(f'COVERAGE: 过线={len(out)} 有题={n_t} 弃建={n_d} 漏={n_m}' + (' 半盲=币' if BLIND else ''))
+    if MBLIND:
+        print('⚠️ 大宗半盲:' + ';'.join(MBLIND) + ' ——只关大宗关口这一项(以 OKX 为准、只 Yahoo 破的不计;取数失败的建题前用金十/OKX 核),不是币侧未对账,不必为此重跑')
+    print(f'COVERAGE: 过线={len(out)} 有题={n_t} 弃建={n_d} 漏={n_m}' + (' 半盲=币' if BLIND else '') + (' 半盲=大宗' if MBLIND else ''))
     sys.exit(2 if n_m else 0)
 
 
