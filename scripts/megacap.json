@@ -1,8 +1,8 @@
 {
   "_doc": "超大盘股名单(11-09 用户定):市值前10的个股,有实在直接诱因时单名门槛 3%(其余单名 5%)。topic.tradfi_floor 读本文件;as_of 超 14 天 topic.py 提示复核,周六周报时按实测市值刷新。",
-  "as_of": "2026-12-12",
-  "source": "followin metrics market(fmp marketCap)按12-11(周五)收盘(12-12周报备料刷新)",
-  "cut": "市值前10:AAPL 4.92万亿、MSFT 3.27、GOOGL 3.26、NVDA 3.07、AMZN 2.73、SPCX 1.91、META 1.76、TSM 1.71、AVGO 1.67、TSLA 1.38(第10);第11名 LLY 1.29万亿、WMT 0.98万亿;名单与12-04相同(BRK-B 本次仍未取到报价)",
+  "as_of": "2026-12-15",
+  "source": "12-15 样本外复核(用户定现在改):长桥 calc_indexes 总市值;其余名次沿用 12-12 周报刷新",
+  "cut": "市值前10(12-15 长桥):AAPL、MSFT、GOOGL、NVDA、AMZN、SPCX、META 1.68万亿、TSM 1.68、AVGO 1.66、ANT 1.63(第10,新进);TSLA 1.43万亿掉到第11、移入 bigcap.json(5% 档)。ANT 别名只收「Anthropic PBC/Anthropic涨跌收盘」——题里把 Anthropic 当合作方(如 MAQ 获 Anthropic 租约)不算命中",
   "floor_pct": 3,
   "names": {
     "AAPL": [
@@ -41,13 +41,16 @@
     "META": [
       "Meta Platforms"
     ],
-    "TSLA": [
-      "特斯拉",
-      "Tesla"
-    ],
     "AVGO": [
       "博通",
       "Broadcom"
+    ],
+    "ANT": [
+      "Anthropic PBC",
+      "Anthropic涨",
+      "Anthropic跌",
+      "Anthropic收",
+      "Anthropic盘"
     ]
   }
 }

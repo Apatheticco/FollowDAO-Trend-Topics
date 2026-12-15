@@ -3187,6 +3187,18 @@ f=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'按现标题�
 g=t.cull_title_drift({'id':502,'title':'同一标题'},'','$_MG/b0.json') is None and t.cull_title_drift({'id':503,'title':'x'},'','$_MG/b0.json') is None
 print(a,b,c,d,e,f,g)"); rm -rf "$_MG"
 n=$((n+1)); [ "$_mg" = "True True True True True True True" ] || { echo "❌ w49s45_1205[超大盘撤题护栏/撤前标题漂移]: 得 $_mg"; fail=$((fail+1)); }
+# ── oos1215(样本外复核,用户定):拿不准走默认撤时,标题命中硬事件(上主流大所等)须写「非硬事件:<理由>」才放行(14651 STRN 上 OKX 被默认撤) ──
+_he=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+T={'id':14651,'domain':'crypto','title':'STRN登陆OKX、Bithumb现货，交易版图扩展'}
+a=t.default_cull_hard_event('跳过-待人裁',T,'无人默认撤·可恢复') is not None
+b=t.default_cull_hard_event('缺价格腿',T,'无人默认撤·可恢复。拿不准') is not None
+c=t.default_cull_hard_event('跳过-待人裁',T,'无人默认撤·可恢复。非硬事件:OKX 只上了盘前市场') is None
+d=t.default_cull_hard_event('缺价格腿',T,'明确撤:标题无价格腿') is None
+e=t.default_cull_hard_event('跳过-待人裁',dict(T,title='PUNCH上线，买入计划仍待兑现'),'无人默认撤·可恢复') is None
+print(a,b,c,d,e)")
+n=$((n+1)); [ "$_he" = "True True True True True" ] || { echo "❌ oos1215[默认撤不得撤硬事件]: 得 $_he"; fail=$((fail+1)); }
 # ── retro1210:宏观数据题标题写「超/低于预期」须备注「预期已核:<源> 实际X/预期Y」(10000004333 CPI 2.9%=预期却写超预期) ──
 _me=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u

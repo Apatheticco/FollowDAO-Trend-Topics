@@ -1608,6 +1608,22 @@ def tradfi_floor(domain, title, note, kws=None):
 MEGA_SRC = re.compile(r'诱因已查[:：]\s*[^,，、/;；\s]+\s*[,，、/]\s*[^,，、/;；\s]+')
 
 
+def default_cull_hard_event(rc, t, note):
+    """12-15 样本外复核(用户定「加检查」):14651「STRN登陆OKX、Bithumb现货」——上主流大所是 gates A闸列明的硬事件,
+    不要求价格腿可直接留,无人值守轮却因拿不准走了默认撤。拿不准(rc=跳过-待人裁 或备注「无人默认撤」)且标题命中
+    lint.hard_event → 拦;确认不算硬事件(如无可交易标的、小平台)须在备注写「非硬事件:<理由>」再撤。"""
+    if rc != '跳过-待人裁' and '无人默认撤' not in (note or ''):
+        return None
+    if re.search(r'非硬事件[:：]\s*\S', note or ''):
+        return None
+    import lint
+    m = lint.hard_event(t.get('title') or '')
+    if not m:
+        return None
+    return (f'标题命中硬事件「{m}」(gates A闸:上主流大所/被盗/官方重大事件/监管动作等,不要求价格腿可直接留;14651 STRN 上 OKX 被默认撤)——'
+            f'拿不准不能走默认撤:该留就别撤;确认不算硬事件,在 --note 写「非硬事件:<理由>」重跑')
+
+
 def megacap_cull(rc, t, note):
     """周报 W49(SPCX 10000004257 等两次按 10% 线撤、把 3% 读成「知情人士」的附带条件,撤前没查诱因):
     超大盘股有诱因门槛 3%——名单内、标题涨跌 ≥3% 的题以「缺诱因-未达线」撤,备注须写「诱因已查:<源1>,<源2>」(查过两个源都没有诱因)。"""
@@ -1819,6 +1835,7 @@ def cmd_cull(a, c):
         print(_fx)
     print(f'  现标题:「{t.get("title")}」')   # 周报 W49:撤前回显看板现标题,撤因码按它判
     for _nk, _nf in (('cull_title_drift', lambda: cull_title_drift(t, _cn)), ('megacap_cull', lambda: megacap_cull(a.rc, t, _cn)),
+                     ('default_hard_event', lambda: default_cull_hard_event(a.rc, t, _cn)),
                      ('near_line', lambda: near_line(a.rc, t.get('domain'), _cn)), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
                      ('dup_target', lambda: dup_target(a.rc, _cn, a.id, c.get)),
                      ('cross_day_dup', lambda: cross_day_dup(a.rc, _cn, t, c.get))):
