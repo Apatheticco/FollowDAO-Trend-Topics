@@ -1886,6 +1886,16 @@ assert not topic.style_rc(R,'分析师下调目标价，Cerebras Systems Inc.跌
 assert not topic.style_rc(R,'上调营收指引，Vicor Corporation涨9.9%','Vicor上调营收指引，VICR盘中涨10%','tradfi','仅措辞:四舍五入')
 assert not topic.style_rc('改数字-定稿','PEARL列入Coinbase路线图，正式上市仍待观察','PEARL列入Coinbase上币路线图，现报1.96美元','crypto','')
 EOF
+# ── retro1215:盘中题收盘定稿误记「纠错-自纠」(10000004364 MAQ 盘中+24%→收涨40%) ──────────────
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(retro1215): 盘中→收盘定稿记纠错-自纠应拦,改数字-定稿/备注说明当时错放行"; fail=$((fail+1)); }
+import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
+import topic
+o='获Anthropic数据中心15年租约，MAQ盘中涨24%'; n='获Anthropic数据中心15年租约，MAQ收涨40%'
+assert topic.settle_rc('纠错-自纠',o,n,'')
+assert not topic.settle_rc('改数字-定稿',o,n,'')
+assert not topic.settle_rc('纠错-自纠',o,n,'盘中数字当时错:前收取错')
+assert not topic.settle_rc('纠错-自纠','MAQ收涨40%','MAQ收涨41%','')
+EOF
 n=$((n+1)); python3 - <<'EOF' || { echo "❌ pct.py(v3.7.9): --pct 标签自带百分数应按标签本身核对"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout'))
 import pct
@@ -2280,18 +2290,18 @@ D=tempfile.mkdtemp(); json.dump({'fetched_at':'2026-11-07T10:09:45'},open(D+'/b0
 f=t.b0_stale('',d.datetime(2026,11,7,13,0),D) is not None and t.b0_stale('',d.datetime(2026,11,7,11,0),D) is None
 print(a,b,c,e,f)")
 n=$((n+1)); [ "$_q7" = "True True True True True" ] || { echo "❌ q1107: 得 $_q7"; fail=$((fail+1)); }
-# line50-1106 → line60-1209:用户定 crypto 纯行情/meme 豁免①幅度线 30→50(11-06)→60(12-09,ZETA 12-08 涨54%/12-09 跌53% 都按 50% 线建)(默认值,不设 TS_CRYPTO_LINE)
+# line50-1106 → line60-1209 → line70-1216(60～70% 建的 8 道撤 4 道,SHELL/POWER/BARD/TAIKO):用户定 crypto 纯行情/meme 豁免①幅度线 30→50(11-06)→60(12-09,ZETA 12-08 涨54%/12-09 跌53% 都按 50% 线建)(默认值,不设 TS_CRYPTO_LINE)
 _l50=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
 def L(n,f):
     s=u.spec_from_file_location(n,f);m=u.module_from_spec(s);s.loader.exec_module(m);return m
 t=L('t','topic.py');c=L('c','coverage.py');l=L('l','lint.py')
 a=t.crypto_amp('纯行情-A定则','crypto','AIN 24小时跌35%，币安合约成交3亿美元','')
-b=t.crypto_amp('纯行情-A定则','crypto','AIN 24小时跌61%，币安合约成交3亿美元','')
-e=t.crypto_amp('纯行情-A定则','crypto','ZETA 24小时跌53%，币安合约成交4亿美元','')
+b=t.crypto_amp('纯行情-A定则','crypto','AIN 24小时跌71%，币安合约成交3亿美元','')
+e=t.crypto_amp('纯行情-A定则','crypto','TAIKO 24小时涨63%，币安合约成交1.5亿美元','')
 d=t.crypto_amp('有诱因-多源','crypto','X上线币安，24小时涨35%','')
 print(bool(a), b is None, d is None, bool(e), t.CRYPTO_LINE, c.COIN_LINE, l.CRYPTO_LINE)")
-n=$((n+1)); [ "$_l50" = "True True True True 60.0 60.0 60.0" ] || { echo "❌ line60-1209: 应为 True True True True 60.0 60.0 60.0,得 $_l50"; fail=$((fail+1)); }
+n=$((n+1)); [ "$_l50" = "True True True True 70.0 70.0 70.0" ] || { echo "❌ line70-1216: 应为 True True True True 70.0 70.0 70.0,得 $_l50"; fail=$((fail+1)); }
 # volamp1106:用户定豁免②(成交额>2亿)单独成立所需幅度 15→50;JCT -47% 成交4亿不再算豁免
 _va=$(cd "$D" && env -u TS_VOL_AMP -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
@@ -2300,7 +2310,7 @@ r=lambda sym:(-47.3,4.0,'币安永续')
 a=t.sicha_auto({'title':'JCT 24小时跌34%，币安合约成交3.7亿美元','keywords':'JCT'},'缺诱因-未达线','硬事件✗',reader=r)
 b=t.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗ 24h -47%')
 print(a[0], bool(b), t.VOL_EXEMPT_AMP)")
-n=$((n+1)); [ "$_va" = "fill True 60.0" ] || { echo "❌ volamp1106: 应为 fill True 60.0(12-09 随纯行情线),得 $_va"; fail=$((fail+1)); }
+n=$((n+1)); [ "$_va" = "fill True 70.0" ] || { echo "❌ volamp1106: 应为 fill True 70.0(12-16 随纯行情线),得 $_va"; fail=$((fail+1)); }
 
 # retro1105:主网上线/TGE 算硬事件不进机械撤;亚洲业绩题配收盘涨跌须写公告时间、晚于收盘拦
 _r5=$(cd "$D" && python3 -W ignore -c "
@@ -2607,7 +2617,7 @@ import lint
 f=lambda ti,n='x',k='':t.crypto_amp('纯行情-A定则','crypto',ti,n,k) is None
 print(f('BTC 24小时跌6%，币安合约成交90亿美元'), f('BTC 24小时跌3%','x'), f('ETH 24小时跌6%','x'), f('ETH 24小时跌7.5%','x'),
       f('BTC凌晨一度跌破7.4万，创8月下旬以来新低','阶段高低已核:币安日线'), f('BTC凌晨一度跌破7.4万，创8月下旬以来新低','x'),
-      f('ONE 24小时涨37%','x'), f('ONE 24小时涨61%','x'),
+      f('ONE 24小时涨37%','x'), f('ONE 24小时涨71%','x'),
       [g for _,g,_,_ in lint.lint_title('BTC凌晨一度跌破7.4万，创8月下旬以来新低','crypto') if g.startswith('双要素')],
       [g for _,g,_,_ in lint.lint_title('某项目注册用户突破100万','crypto') if g.startswith('双要素')])")
 n=$((n+1)); [ "$_mj" = "True False False True True False False True ['双要素-关口价格腿'] ['双要素-缺价格']" ] || { echo "❌ major1109: 主流币线判定得 $_mj"; fail=$((fail+1)); }
@@ -3212,9 +3222,9 @@ n=$((n+1)); [ "$_me" = "True True True" ] || { echo "❌ retro1210[宏观数据�
 _nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
 s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
-a=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨61%','') is not None
-b=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨61%','复测:+61.2%/+60.8%') is None
-c=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨68%','') is None and t.near_line_create('有诱因-多源','crypto','FIGHT 24小时涨61%','') is None
+a=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨71%','') is not None
+b=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨71%','复测:+71.2%/+70.8%') is None
+c=t.near_line_create('纯行情-A定则','crypto','FIGHT 24小时涨78%','') is None and t.near_line_create('有诱因-多源','crypto','FIGHT 24小时涨61%','') is None
 d=t.near_line_create('纯行情-A定则','tradfi','XYZ涨10.4%','') is not None and t.near_line_create('纯行情-A定则','tradfi','XYZ涨11.2%','') is None
 print(a,b,c,d)")
 n=$((n+1)); [ "$_nl" = "True True True True" ] || { echo "❌ w49s6_1205[贴线建题复测]: 得 $_nl"; fail=$((fail+1)); }

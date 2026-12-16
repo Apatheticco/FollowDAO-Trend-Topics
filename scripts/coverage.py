@@ -18,7 +18,7 @@
 注入(回归): COVERAGE_QUOTES=<json {ticker:[last,prev,"EQUITY"]}> COVERAGE_BN=<json 币安24h列表> B0JSON ACTIONS CHANNELS NEWS_ALERT_DB。
 """
 import json, os, re, subprocess, sys, time, datetime
-COIN_LINE = float(os.environ.get('TS_CRYPTO_LINE', '60'))   # 11-06 用户定:crypto 纯行情线 30%→50%;12-09 用户定 50%→60%(与 topic.CRYPTO_LINE 同值)
+COIN_LINE = float(os.environ.get('TS_CRYPTO_LINE', '70'))   # 11-06 用户定:crypto 纯行情线 30%→50%;12-09 用户定 50%→60%;12-16 用户定 60%→70%(与 topic.CRYPTO_LINE 同值)
 from concurrent.futures import ThreadPoolExecutor
 
 D = os.path.expanduser('~/.trend-scout')

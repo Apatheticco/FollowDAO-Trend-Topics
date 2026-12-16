@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -927,6 +927,9 @@ def cmd_update(a, c, status=None, act='update'):
         _sr = style_rc(a.rc, t.get('title'), new_title, t.get('domain'), note_of(a))
         if _sr:
             block(_sr, act, a.id, a.rc, check='style_rc')
+        _st = settle_rc(a.rc, t.get('title'), new_title, note_of(a))
+        if _st:
+            block(_st, act, a.id, a.rc, check='settle_rc')
         _me = macro_expect(new_title, note_of(a))
         if _me:
             block(_me, act, a.id, a.rc, check='macro_expect')
@@ -1049,7 +1052,7 @@ def recent_block(tid, rows, now_ms, window_ms=600000):
     return None
 
 
-VOL_EXEMPT_AMP = float(os.environ.get('TS_VOL_AMP', '60'))   # 12-09 随纯行情线 50→60;11-06 用户定:豁免②单独成立所需 24h 幅度 15%→50%(与纯行情线一致,成交额不再单独构成诱因)
+VOL_EXEMPT_AMP = float(os.environ.get('TS_VOL_AMP', '70'))   # 12-16 随纯行情线 60→70;12-09 随纯行情线 50→60;11-06 用户定:豁免②单独成立所需 24h 幅度 15%→50%(与纯行情线一致,成交额不再单独构成诱因)
 
 
 def vol_only_exempt(note):
@@ -1062,7 +1065,7 @@ def vol_only_exempt(note):
     vals = [abs(float(v)) for v in re.findall(r'24h\s*([+-]?\d+(?:\.\d+)?)%', n)]
     if vals and max(vals) >= VOL_EXEMPT_AMP:
         return None
-    return (f'meme 豁免②只剩成交额一项成立时须 24h 涨跌 ≥±{VOL_EXEMPT_AMP:g}%(10-26 定15%,11-06 上调到50%,12-09 随纯行情线到60%):'
+    return (f'meme 豁免②只剩成交额一项成立时须 24h 涨跌 ≥±{VOL_EXEMPT_AMP:g}%(10-26 定15%,11-06 上调到50%,12-09 随纯行情线到60%,12-16 到70%):'
             f'备注 24h 读数 {vals or "未写"} 不达 ±{VOL_EXEMPT_AMP:g}%——应按四查全空撤(缺诱因-未达线,成交额格记 ✗ 并注明幅度不足),'
             f'或在备注写出 ≥{VOL_EXEMPT_AMP:g}% 的 24h 实测读数')
 
@@ -1120,7 +1123,7 @@ STABLES = {'USDT','USDC','PYUSD','RLUSD','DAI','USDE','USDS','FDUSD','TUSD','USD
 def sicha_auto(t, rc, note, reader=_meme_24h):
     """11-05 用户定「交给工具」:撤 meme 题四查行近 30 天拦 18 次、12 道补完照撤——前三格工具算,只有硬事件人判。
     返回 (动作, 内容):('skip',None) 不适用;('block',提示) 拦;('fill',四查行) 工具写好的四查行(四格全 ✗)。
-    ①幅度:实测 24h ≥±60%(CRYPTO_LINE,11-06 由30%上调到50%,12-09 再调到60%) 记 ✓;②成交额、③市值关口按题面判(gates A闸 meme 行):题面没主张记 ✗,主张了才核;
+    ①幅度:实测 24h ≥±70%(CRYPTO_LINE,11-06 由30%上调到50%,12-09 再调到60%,12-16 再调到70%) 记 ✓;②成交额、③市值关口按题面判(gates A闸 meme 行):题面没主张记 ✗,主张了才核;
     ②单独成立还须 24h ≥±15%。④硬事件:备注写「硬事件✗」才算人判过,写「硬事件✓」=该留。"""
     n = note or ''
     if rc not in SICHA_GUARD or SICHA_LINE.search(n) or re.search(r'重复|证伪|事实错误', n):
@@ -1674,7 +1677,7 @@ def sector_lead(rc, title):
             f'删掉首句只留板块播报,或改 rc 有诱因-多源 并在备注写出直接把两者连起来的源')
 
 
-CRYPTO_LINE = float(os.environ.get('TS_CRYPTO_LINE', '60'))   # 11-06 用户定:crypto 纯行情(rc 纯行情-A定则)与 meme 豁免①幅度线 30%→50%;12-09 用户定 50%→60%;与 lint.CRYPTO_LINE 同值
+CRYPTO_LINE = float(os.environ.get('TS_CRYPTO_LINE', '70'))   # 12-16 用户定 60%→70%;11-06 用户定:crypto 纯行情(rc 纯行情-A定则)与 meme 豁免①幅度线 30%→50%;12-09 用户定 50%→60%;与 lint.CRYPTO_LINE 同值
 
 
 INTRA_EXT = re.compile(r'(?:一度|曾)(?:大)?(?:涨|跌)(?:超|逾|近)?\d+(?:\.\d+)?%')
@@ -1748,14 +1751,14 @@ def crypto_amp(rc, domain, title, note, kws=''):
                 f'{"(本题 " + m.group(1) + "%)" if m else ""}——关口写法要在 --note 写「阶段高低已核:<币安日线依据>」;都不满足改落弃建')
     if m and float(m.group(1)) < CRYPTO_LINE:
         # 11-11 用户定「热点主流币大跌可以留」:币安合约 24h 成交 ≥10 亿美元(coverage.HOT_VOL)的加密币,线降到 ±10%(coverage.HOT_LINE)。
-        # 成交额从标题/备注「成交X亿美元」读(与 lowvol 同口径,复审员抽查真伪);没写=按纯行情线(12-09 起 60%)拦
+        # 成交额从标题/备注「成交X亿美元」读(与 lowvol 同口径,复审员抽查真伪);没写=按纯行情线(12-16 起 70%)拦
         hv, hl, hm = _hot_line()
         blob = (title or '') + ' ' + (note or '')
         q = re.search(r'成交(?:额)?\s*(\d+(?:\.\d+)?)\s*亿\s*美元', blob)
         c = re.search(r'市值\s*(\d+(?:\.\d+)?)\s*亿\s*美元', blob)
         if q and c and float(q.group(1)) * 1e8 >= hv and float(c.group(1)) * 1e8 >= hm and float(m.group(1)) >= hl:
             return None
-        return (f'纯行情币题 24h 幅度 {m.group(1)}% < {CRYPTO_LINE:g}%(11-06 用户定 30%→50%,12-09 再调到 60%)——'
+        return (f'纯行情币题 24h 幅度 {m.group(1)}% < {CRYPTO_LINE:g}%(11-06 用户定 30%→50%,12-09 再调到 60%,12-16 再调到 70%)——'
                 f'热点主流币例外(11-11 用户定):币安合约 24h 成交 ≥{hv / 1e8:g} 亿美元、市值 ≥{hm / 1e8:g} 亿美元且幅度 ≥{hl:g}% 可建,'
                 f'须在备注写「币安合约成交X亿美元」「市值X亿美元(CoinGecko)」;'
                 f'否则改落 log-action.sh note - 留档 "弃建|<标的>|24h X%未达纯行情线…";有可指名诱因/硬事件就换对应 rc 建')
@@ -1812,6 +1815,18 @@ def style_rc(rc, old, new, domain, note):
         why = (f'新增数字 {",".join(extra)}' if extra else '') + ('、' if extra and added else '') + ('补了价格腿' if added else '')
         return (f'改样式-命名只用于不改事实的措辞/命名调整,新标题{why}——补价格腿/改数字用「改数字-定稿」「改数字-升温」或「改数字-回落」,'
                 f'新增事实用「承接更新」,换时段口径用「改口径-时段」,改因果用「改归因」;确属纯措辞(如四舍五入)在 --note 写「仅措辞」放行')
+    return None
+
+
+def settle_rc(rc, old, new, note):
+    """retro1215(10000004364 MAQ):盘中/盘前/夜盘题收盘后改成「收涨/收跌」是收盘定稿,不是纠错;
+    记「纠错-自纠」会被复盘算成自己写错了数字(12-15 自审+复审员双双指出码偏)。盘中数字当时确实写错才用纠错,备注写「盘中数字当时错」放行。"""
+    if rc != '纠错-自纠' or not old or not new or '盘中数字当时错' in (note or ''):
+        return None
+    close_pat = r'收涨|收跌|收于|收平|收盘'
+    if re.search(r'盘中|盘前|夜盘|午盘|尾盘', old) and re.search(close_pat, new) and not re.search(close_pat, old):
+        return ('原题是盘中/盘前口径、新标题改成收盘口径=收盘定稿,rc 用「改数字-定稿」不用「纠错-自纠」;'
+                '盘中数字当时确实写错才记纠错,备注写「盘中数字当时错:<错在哪>」放行(retro1215)')
     return None
 
 
