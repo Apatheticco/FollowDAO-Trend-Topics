@@ -352,7 +352,7 @@ def quote(sym):
             pc = prev_close_official(sym)
         if pc is None:
             return None
-        return (m.get('regularMarketPrice') or cl[-1], pc, m.get('instrumentType'))
+        return (m.get('regularMarketPrice') or cl[-1], pc, m.get('instrumentType'), m.get('regularMarketTime'))
     except Exception:
         return None
 
@@ -593,13 +593,51 @@ def created_notes(hours=48):
 
 ASIA_IDX = {'^KS11', '^N225', '^HSI', '^TWII'}
 
+def _caps():
+    """12-16 复盘(NVDA 收跌3.6%、ANT 收涨4.9% 在 12-15 美股收盘后就够格,07:00/09:40 两轮都没建,15:15 才补):
+    有诱因单名门槛分档(市值前10 3% / bigcap 5%),对账只看 ±10% 抓不到。名单内的票按各自门槛进对账——
+    过线就要么有题、要么写「弃建|<代码>|<理由,如无诱因>|<日期>」。名单与门槛单点在 megacap.json / bigcap.json。"""
+    out = {}
+    for f, key in (('bigcap.json', 'floor_pct'), ('megacap.json', 'floor_pct')):
+        try:
+            d = json.load(open(os.environ.get('COVERAGE_' + f.split('.')[0].upper()) or os.path.join(D, f), encoding='utf-8'))
+        except Exception:
+            continue
+        line = float(d.get(key) or (3 if f.startswith('mega') else 5))
+        for sym, al in (d.get('names') or {}).items():
+            out[sym] = (line, {a.lower() for a in al if len(a) >= 3 or re.search(r'[\u4e00-\u9fff]{2}', a)})
+    return out
+
+
+CAPS = _caps()
+SESSION = {}   # 美股个股 → 本次行情所在交易日(美东,Yahoo regularMarketTime)
+
 
 def _today_cst():
     now = int(os.environ.get('COVERAGE_NOW_MS') or time.time() * 1000) / 1000
     return time.strftime('%Y-%m-%d', time.gmtime(now + 8 * 3600))
 
 
-def covered(sym, names, live, notes, pct=None, line=None, cnotes=None, idx=False):
+def _et_date(ts, shift_h=0):
+    try:
+        from zoneinfo import ZoneInfo
+        d = (datetime.datetime.fromtimestamp(ts, ZoneInfo('America/New_York')) - datetime.timedelta(hours=shift_h)).date()
+    except Exception:
+        d = (datetime.datetime.utcfromtimestamp(ts) - datetime.timedelta(hours=4 + shift_h)).date()
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d
+
+
+def topic_us_day(t):
+    """建题时刻归属的美股交易日(同 topic._us_day:美东时间减 4 小时取日期,周末归周五)。取不到返回 None。"""
+    try:
+        return _et_date(datetime.datetime.strptime(t['created_at'], '%Y-%m-%d %H:%M:%S').timestamp(), 4)
+    except Exception:
+        return None
+
+
+def covered(sym, names, live, notes, pct=None, line=None, cnotes=None, idx=False, title_only=False, session_day=None):
     """pct 给了就比方向(10-22 复盘:AGT 当日 +34% 被匹配到 10-21『AGT 24小时跌35%』算有题,漏建被盖住)——
     题目标题只含涨(或只含跌)且与当前涨跌方向相反,不算有题;涨跌都含或都不含的不判。"""
     keys = {sym.lower(), sym.split('.')[0].lower()} | {n for n in names if len(n) >= 3 or re.search(r'[\u4e00-\u9fff]{2}', n)}
@@ -614,8 +652,17 @@ def covered(sym, names, live, notes, pct=None, line=None, cnotes=None, idx=False
         # 11-06 复盘:QQQ +2.6% 被『纳斯达克批准INJ质押ETF上市』(crypto 题,交易所名)算有题——指数只认 tradfi 题
         if idx and (t.get('domain') or '').lower() == 'crypto':
             continue
+        # 12-18 15:15 复盘:AMD 12-17 收涨 11.6% 在 07:00/09:40 被 12-16 23:14 建的「SOXX盘中涨5.1%」(关键词列了 AMD)算有题,
+        # 前一交易日的题盖住了当天的行情,到 15:15 旧题出窗口才报漏。美股个股行:建于本次行情所在交易日之前的题不算覆盖
+        if session_day is not None:
+            _td = topic_us_day(t)
+            if _td is not None and _td < session_day:
+                continue
         hay = ((t.get('keywords') or '') + ' ' + (t.get('title') or '') + ' ' + (t.get('original_title') or '') + ' '
                + ((cnotes or {}).get(str(t['id'])) or '')).lower()
+        if title_only:
+            # 12-17 07:00 轮:大盘股 NVDA/MU 被关键词里顺带写了英伟达/MU 的台股题、SOXX 题算成有题——大盘股只认题面写了它
+            hay = ((t.get('title') or '') + ' ' + (t.get('original_title') or '')).lower()
         if any(_hit(k, hay) for k in keys):
             d = _dir(t.get('title') or t.get('original_title'))
             if pct is not None and d and d * pct < 0:
@@ -676,6 +723,8 @@ def main():
     _yh = [s for s in yh_movers() if s not in u]
     for s in _yh:
         u[s] = set()
+    for s in CAPS:
+        u.setdefault(s, set())
     if _yh:
         print(f'   全市场榜补入对账池 {len(_yh)} 只(不在矩阵/名单/看板里):' + ','.join(_yh[:20]))
     with ThreadPoolExecutor(8) as ex:
@@ -684,8 +733,12 @@ def main():
         if not q or q[2] not in (None, 'EQUITY') or not q[1]:
             continue
         x = (q[0] / q[1] - 1) * 100
+        if len(q) > 3 and q[3] and '.' not in sym:
+            SESSION[sym] = _et_date(int(q[3]))
         if abs(x) >= 10:
             rows.append(('股', sym, x, u[sym]))
+        elif sym in CAPS and abs(x) >= CAPS[sym][0]:
+            rows.append(('大盘股', sym, x, set(u[sym]) | CAPS[sym][1]))
     for sym, (thr, nm) in IDX.items():
         q = quote(sym)
         if q and q[1]:
@@ -720,8 +773,9 @@ def main():
             _lvs = f'{_mlv[sym]:g}'
             _lv = [t for t in _lv if _lvs in ((t.get('title') or '') + (t.get('original_title') or ''))]
         _line = (MAJOR[sym][0] if kind == '币' and sym in MAJOR else None) or (HOT_LINE if kind == '币' and qvs.get(sym, 0) >= HOT_VOL else None) \
-            or {'股': 10, '币': COIN_LINE}.get(kind) or IDX.get(sym, (None,))[0]
-        v, ref = covered(sym, names, _lv, _nt, x, _line, _cn if kind == '股' else None, idx=(kind == '指数'))
+            or {'股': 10, '币': COIN_LINE}.get(kind) or (CAPS[sym][0] if kind == '大盘股' else None) or IDX.get(sym, (None,))[0]
+        v, ref = covered(sym, names, _lv, _nt, x, _line, _cn if kind == '股' else None, idx=(kind == '指数'), title_only=(kind == '大盘股'),
+                         session_day=SESSION.get(sym) if kind in ('股', '大盘股') else None)
         if sym in _ms and kind in ('币', '大宗'):
             ref = ((ref or '') + ' ' + _ms[sym]).strip()
         if not v and kind == '币' and qvs.get(sym, 1e9) < LOWVOL:
@@ -750,10 +804,16 @@ def main():
     except FileNotFoundError:
         _rows = []
     _d0 = int(time.mktime(time.strptime(time.strftime('%Y-%m-%d'), '%Y-%m-%d')) * 1000)
+    _nm = {(r[0], r[1]): r[3] for r in rows}
     for kind, sym, x in sticky_misses(_rows, _d0, {(o[0], o[1]) for o in out}):
         if kind == '突发':   # 事件按窗口对账,出窗口不再追
             continue
-        v, ref = covered(sym, set(), live, notes)
+        # 12-16 09:40 复盘:这里原来不传名字(set()),^TWII 只认「^twii」字样,中文名建的台股题 10000004373 一直报漏;
+        # 名字按主循环同一套来源补(本轮行/IDX/MAJOR/MACRO/超大盘名单),窗口与主循环一致(币用 36h,其余用股票窗)
+        names = set(_nm.get((kind, sym)) or ()) | set(IDX.get(sym, (0, ()))[1]) | set(MAJOR.get(sym, (0, ()))[1]) \
+            | set(MACRO.get(sym, (0, ()))[1]) | set(CAPS.get(sym, (0, ()))[1])
+        _lv, _nt = (live, notes) if kind == '币' else (live_s, notes_s)
+        v, ref = covered(sym, names, _lv, _nt, idx=(kind == '指数'), title_only=(kind == '大盘股'))
         if v == '弃建':
             n_d += 1
         elif v == '有题':

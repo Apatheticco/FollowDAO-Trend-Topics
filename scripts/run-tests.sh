@@ -1527,7 +1527,7 @@ printf '%s' '{"DELL":[507.93,572.47,"EQUITY"],"ASTS":[42.14,47.065,"EQUITY"],"NB
 printf '%s' '[{"symbol":"ZEREBROUSDT","priceChangePercent":"45","quoteVolume":"150000000"},{"symbol":"DUSTUSDT","priceChangePercent":"60","quoteVolume":"1000"}]' > "$_Q/bn.json"
 printf '%s\tnote\t-\t留档\t弃建|NBIS|跟随CRWV同跌,并入CRWV题|2026-10-15\t\n' "$_now" > "$_Q/ca.tsv"
 printf '{"channels":[{"key":"板块矩阵6批","call":"B1[NVDA]"}]}' > "$_Q/ch.json"
-_cv=$(B0JSON="$_Q/b0.json" COVERAGE_QUOTES="$_Q/q.json" COVERAGE_BN="$_Q/bn.json" ACTIONS="$_Q/ca.tsv" CHANNELS="$_Q/ch.json" COVERAGE_LOG="$_Q/cv.log" python3 "$D/coverage.py"); _cvrc=$?
+_cv=$(COVERAGE_MEGACAP="$_Q/none" COVERAGE_BIGCAP="$_Q/none" B0JSON="$_Q/b0.json" COVERAGE_QUOTES="$_Q/q.json" COVERAGE_BN="$_Q/bn.json" ACTIONS="$_Q/ca.tsv" CHANNELS="$_Q/ch.json" COVERAGE_LOG="$_Q/cv.log" python3 "$D/coverage.py"); _cvrc=$?
 n=$((n+1)); [ "$_cvrc" = "2" ] && echo "$_cv" | grep -q 'COVERAGE: 过线=4 有题=1 弃建=1 漏=2' && echo "$_cv" | grep -q '🚨 股 ASTS' && echo "$_cv" | grep -q '🚨 币 ZEREBRO' || { echo "❌ coverage(v3.7.1): 应 过线4(DELL有题/NBIS弃建/ASTS漏/ZEREBRO漏,DUST成交额不足不算),得: $(echo "$_cv" | tail -1)"; fail=$((fail+1)); }
 # ②n 突发对账(11-10 用户定):news-alert 强关联(linkage=3)入选事件要么有题、要么有弃建;宽标的(指数/大宗/利率/汇率/BTC/ETH)不认有题
 n=$((n+1)); echo "$_cv" | grep -q '突发' && { echo "❌ coverage-news(11-10): 没注入 NEWS_ALERT_DB 不得读生产突发库"; fail=$((fail+1)); }
@@ -3297,6 +3297,102 @@ _pc(){ CONSOLE_FAKE="$_PC/c.json" ACTIONS="$_PC/a.tsv" SNAPSHOTS="$_PC/s.tsv" RE
 n=$((n+1)); { [ "$(_pc '回归:只并列')" != "0" ] && grep -qF $'\tpair_causal\t拦\tcreate\t' "$_PC/h.tsv"; } || { echo "❌ retro1201[并列因果]: 无「同句:」应拦并记 pair_causal: $(cat "$_PC/h.tsv" 2>/dev/null | tail -2)"; fail=$((fail+1)); }
 n=$((n+1)); [ "$(_pc '同句:Nebius results weighed on AI cloud peers, CoreWeave fell 6%')" = "0" ] || { echo "❌ retro1201[并列因果]: 备注带「同句:<原文>」应放行"; fail=$((fail+1)); }
 rm -rf "$_PC"
+# ── retro1216b:downstream.tickers 不把「24小时」的数字粘进 ticker(14767 LINK24 误报错标并被学进撞名表) ──
+n=$((n+1)); python3 -c "
+import importlib.util as u;s=u.spec_from_file_location('d','$D/downstream.py');d=u.module_from_spec(s);s.loader.exec_module(d)
+r=d.tickers({'keywords':'NYSE, Chainlink','original_title':'纽交所实时行情经Chainlink上链，LINK24小时涨2.9%'})
+assert 'LINK' in r and 'LINK24' not in r, r
+r2=d.tickers({'keywords':'','original_title':'BTC 24小时跌5%'}); assert 'BTC' in r2, r2
+" 2>/dev/null || { echo "❌ retro1216b[下游ticker粘数字]: 「LINK24小时」应抽出 LINK 而非 LINK24"; fail=$((fail+1)); }
+# ── retro1216:ETF/指数题写「领涨/领跌」=主张成分,备注须「成分已核:<源>」(12-16 23:00 自纠 10000004388 CBRS 是否在 SOXX 核不了) ──
+_EM=$(mktemp -d); echo '[]' > "$_EM/b0.json"
+_em(){ CONSOLE_FAKE="$_EM/c.json" ACTIONS="$_EM/a.tsv" SNAPSHOTS="$_EM/s.tsv" REJ="$_EM/r.tsv" REJ_OK="$_EM/ok.tsv" UNLOGGED="$_EM/u.tsv" B0JSON="$_EM/b0.json" CHECK_HITS="$_EM/h.tsv" DS_CLASH="$_EM/e.tsv" WEIGHTS_TIER="$_EM/w.tsv" TOPIC_NO_DOWNSTREAM=1 TOPIC_NO_REVIEW=1 python3 "$D/topic.py" create --domain tradfi --title "$1" --keywords 'SOXX,半导体' --rc 纯行情-A定则 --pct 'SOXX=105.1/100' --note "$2" >/dev/null 2>&1; echo $?; }
+n=$((n+1)); { [ "$(_em '半导体ETF SOXX盘中涨5.1%，CBRS领涨' '回归:成分未核')" != "0" ] && grep -qF $'\tetf_member\t拦\tcreate\t' "$_EM/h.tsv"; } || { echo "❌ retro1216[ETF成分]: ETF题写领涨且无「成分已核:」应拦并记 etf_member: $(tail -2 "$_EM/h.tsv" 2>/dev/null)"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(_em '半导体ETF SOXX盘中涨5.1%，CBRS领涨' '成分已核:iShares SOXX 持仓表 12-16')" = "0" ] || { echo "❌ retro1216[ETF成分]: 备注带「成分已核:<源>」应放行"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(_em '半导体ETF SOXX盘中涨5.1%' '回归:只陈述不主张成分')" = "0" ] || { echo "❌ retro1216[ETF成分]: 不写领涨的 ETF 题不应被 etf_member 拦"; fail=$((fail+1)); }
+rm -rf "$_EM"
+
+# ── retro1217:近 120 分钟同标题(数字抹平)已有 create → 拦(12-17 23:00 批量脚本重跑,欧洲央行题重复建 10000004413/4415) ──
+_DR=$(mktemp -d); echo '[]' > "$_DR/b0.json"
+_dr(){ CONSOLE_FAKE="$_DR/c.json" ACTIONS="$_DR/a.tsv" SNAPSHOTS="$_DR/s.tsv" REJ="$_DR/r.tsv" REJ_OK="$_DR/ok.tsv" UNLOGGED="$_DR/u.tsv" B0JSON="$_DR/b0.json" CHECK_HITS="$_DR/h.tsv" DS_CLASH="$_DR/e.tsv" WEIGHTS_TIER="$_DR/w.tsv" TOPIC_NO_DOWNSTREAM=1 TOPIC_NO_REVIEW=1 python3 "$D/topic.py" create --domain tradfi --title "$1" --keywords 'SOXX,半导体' --rc 纯行情-A定则 --pct 'SOXX=106.1/100' --note "$2" >/dev/null 2>&1; echo $?; }
+_now=$(python3 -c 'import time;print(int(time.time()*1000)-300000)'); _old=$(python3 -c 'import time;print(int(time.time()*1000)-3*3600*1000)')
+printf '%s\tcreate\t10000090413\t纯行情-A定则\t回归\t-→半导体ETF SOXX盘中涨6%%\n' "$_now" > "$_DR/a.tsv"
+n=$((n+1)); { [ "$(_dr '半导体ETF SOXX盘中涨6.1%' '回归:重跑')" != "0" ] && grep -qF $'\tdup_recent_create\t拦\tcreate\t' "$_DR/h.tsv"; } || { echo "❌ retro1217[重复建题]: 5 分钟前已建同标题(数字不同)应拦并记 dup_recent_create"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(_dr '半导体ETF SOXX盘中涨6.1%' '重复已核:回归另一道题')" = "0" ] || { echo "❌ retro1217[重复建题]: 备注带「重复已核:」应放行"; fail=$((fail+1)); }
+printf '%s\tcreate\t10000090414\t纯行情-A定则\t回归\t-→半导体ETF SOXX盘中涨6%%\n' "$_old" > "$_DR/a.tsv"; : > "$_DR/h.tsv"
+n=$((n+1)); [ "$(_dr '半导体ETF SOXX盘中涨6.1%' '回归:3 小时前的同名题不算重跑')" = "0" ] || { echo "❌ retro1217[重复建题]: 超过 120 分钟的同标题不应拦"; fail=$((fail+1)); }
+rm -rf "$_DR"
+
+# ── retro1216c(12-16 有人在场,用户「做吧」):白天四处自查问题里的三处脚本修复 ──
+_RC=$(mktemp -d)
+# ①大盘股对账:NVDA 收跌3.6%/ANT 收涨4.9% 07:00、09:40 都没建——市值前10 3%、bigcap 5% 进漏建对账
+printf '%s' '{"floor_pct":3,"names":{"NVDA":["英伟达","NVIDIA"],"ANT":["Anthropic PBC","Anthropic涨"]}}' > "$_RC/mega.json"
+printf '%s' '{"floor_pct":5,"other_pct":8,"names":{"MU":["美光","Micron"],"WMT":["沃尔玛"]}}' > "$_RC/big.json"
+printf '%s' '{"NVDA":[119.22,123.62,"EQUITY"],"ANT":[129.22,123.21,"EQUITY"],"MU":[104,100,"EQUITY"],"WMT":[94,100,"EQUITY"]}' > "$_RC/q.json"
+_ct=$(python3 -c 'import time;print(time.strftime("%Y-%m-%d %H:%M:%S"))')
+printf '%s' "[{\"id\":11,\"domain\":\"tradfi\",\"status\":0,\"created_at\":\"$_ct\",\"title\":\"首批约3亿股解禁当日，ANT收涨4.9%创收盘新高\",\"keywords\":\"ANT\"},{\"id\":12,\"domain\":\"tradfi\",\"status\":0,\"created_at\":\"$_ct\",\"title\":\"台湾加权指数盘中一度跌3.3%，连续两日下跌\",\"keywords\":\"台湾加权指数,英伟达,NVDA,WMT\"}]" > "$_RC/b0.json"
+printf '[]' > "$_RC/bn.json"; : > "$_RC/ca.tsv"; printf '{"channels":[{"key":"板块矩阵6批","call":"B1[AAPL]"}]}' > "$_RC/ch.json"
+_cvc=$(COVERAGE_MEGACAP="$_RC/mega.json" COVERAGE_BIGCAP="$_RC/big.json" B0JSON="$_RC/b0.json" COVERAGE_QUOTES="$_RC/q.json" COVERAGE_BN="$_RC/bn.json" ACTIONS="$_RC/ca.tsv" CHANNELS="$_RC/ch.json" COVERAGE_LOG="$_RC/cv.log" python3 "$D/coverage.py" 2>&1)
+n=$((n+1)); { echo "$_cvc" | grep -q '🚨 大盘股 NVDA' && echo "$_cvc" | grep -q '✔ 大盘股 ANT' && echo "$_cvc" | grep -q '🚨 大盘股 WMT' && ! echo "$_cvc" | grep -q '大盘股 MU'; } \
+  || { echo "❌ retro1216c[大盘股对账]: NVDA -3.6% 无题应报漏(关键词顺带写了 NVDA 的台股题不算,12-17)、ANT 有题、WMT -6%(bigcap 5%)报漏、MU +4%(<5%)不进,得: $(echo "$_cvc" | grep '大盘股' | tr '\n' ';')"; fail=$((fail+1)); }
+# ④当日早前报漏复查带中文名:^TWII 早前报漏,现由中文名题 12 覆盖 → 有题
+printf '%s\t指数\t^TWII\t-3.3\t漏\t\n' "$(python3 -c 'import time;print(int(time.time()*1000)-60000)')" > "$_RC/cv2.log"
+_cvs=$(COVERAGE_MEGACAP="$_RC/none" COVERAGE_BIGCAP="$_RC/none" B0JSON="$_RC/b0.json" COVERAGE_QUOTES="$_RC/q.json" COVERAGE_BN="$_RC/bn.json" ACTIONS="$_RC/ca.tsv" CHANNELS="$_RC/ch.json" COVERAGE_LOG="$_RC/cv2.log" python3 "$D/coverage.py" 2>&1)
+n=$((n+1)); echo "$_cvs" | grep -q '✔ 指数 ^TWII .*有题 12' || { echo "❌ retro1216c[早前报漏带中文名]: ^TWII 应由中文名题 12 覆盖,得: $(echo "$_cvs" | grep TWII)"; fail=$((fail+1)); }
+# ③复查时点:标题只写中文公司名时按备注/价格腿里的代码判市场;标题有大写代码不借用;已写收盘数字的不再挂
+_rs=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,datetime as dt,io,contextlib
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+now=dt.datetime(2026,12,16,15,20)
+a=t.review_slot('朱共山遭证监会立案，协鑫集成跌停、协鑫科技盘中跌25%','协鑫科技,协鑫集成',now,'价格:3800.HK 0.37/前收0.495;002506.SZ 跌停').strftime('%d %H:%M')
+b=t.review_slot('据报暂停发运，NVDA盘中跌3.6%','NVDA',now,'对照 2330.TW').strftime('%d %H:%M')
+c=t.review_slot('协鑫科技盘中跌25%','协鑫科技',now,'').strftime('%d %H:%M')
+f=io.StringIO()
+with contextlib.redirect_stdout(f):
+    t.auto_review(99,'台湾加权指数盘中跌破35000点后V转，收涨2.1%','台湾加权指数','tradfi')
+print(a,'|',b,'|',c,'|','已定稿' in f.getvalue())")
+n=$((n+1)); [ "$_rs" = "16 17:00 | 17 07:00 | 17 07:00 | True" ] || { echo "❌ retro1216c[复查时点]: 应 16 17:00 | 17 07:00 | 17 07:00 | True,得 $_rs"; fail=$((fail+1)); }
+rm -rf "$_RC"
+
+# ── pure1218(12-18 用户定「脚本拦下、逼合并」):同一交易日同向、没写原因的 tradfi 纯行情单名题不单独成题 ──
+_PS=$(mktemp -d)
+printf '%s' '{"topics":[{"id":1,"domain":"tradfi","status":0,"title":"AMD收涨12%","keywords":"AMD","created_at":"2026-12-18 15:20:47"},{"id":2,"domain":"tradfi","status":0,"title":"ORCL收跌5%","keywords":"ORCL","created_at":"2026-12-18 07:10:00"},{"id":3,"domain":"tradfi","status":0,"title":"据报获大单，MU收涨7%","keywords":"MU","created_at":"2026-12-18 07:10:00"},{"id":4,"domain":"tradfi","status":0,"title":"NBIS收涨11%","keywords":"NBIS","created_at":"2026-12-17 07:10:00"},{"id":5,"domain":"tradfi","status":0,"title":"芯片股续涨，SOXX收涨8.7%","keywords":"SOXX","created_at":"2026-12-18 07:10:00"}]}' > "$_PS/b0.json"
+printf '%s\n' $'1\tcreate\t1\t纯行情-A定则\tx\t-→AMD收涨12%' $'2\tcreate\t2\t纯行情-A定则\tx\t-→ORCL收跌5%' $'3\tcreate\t3\t有诱因-多源\tx\t-→据报获大单，MU收涨7%' $'4\tcreate\t4\t纯行情-A定则\tx\t-→NBIS收涨11%' $'5\tcreate\t5\t纯行情-A定则\tx\t-→芯片股续涨，SOXX收涨8.7%' > "$_PS/a.tsv"
+_ps=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,time
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+now=time.mktime(time.strptime('2026-12-18 15:30:00','%Y-%m-%d %H:%M:%S'))
+f=lambda ti,kw,rc='纯行情-A定则',n='',ex=None:t.pure_single_merge('tradfi',rc,ti,kw,n,now,'$_PS/b0.json','$_PS/a.tsv') is not None
+print(f('CBRS收涨11%','CBRS'), f('CBRS收涨11%','CBRS',n='单独成题:非芯片'), f('CBRS收涨11%','CBRS',rc='有诱因-多源'),
+      f('INTC收跌6%','INTC'), f('光模块股齐涨，CRDO收涨16%、AAOI收涨12%','CRDO'), f('软银集团收涨11%','软银集团,9984.T'),
+      f('XYZ收涨10%','XYZ'))
+# 改:ORCL 收跌同日同向 → 拦;NBIS 隔天 → 不算;MU 有诱因 → 不算(只留 1 号 AMD 命中)
+print(t.pure_single_merge('tradfi','纯行情-A定则','INTC收跌6%','INTC','',now,'$_PS/b0.json','$_PS/a.tsv') is not None)")
+n=$((n+1)); [ "$_ps" = $'True False False True False False True\nTrue' ] || { echo "❌ pure1218[纯行情单名并题]: 得 $(echo $_ps)"; fail=$((fail+1)); }
+_p2=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,time,json
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+now=time.mktime(time.strptime('2026-12-18 15:30:00','%Y-%m-%d %H:%M:%S'))
+b=json.load(open('$_PS/b0.json'));b['topics']=[x for x in b['topics'] if x['id'] in (3,4,5)];json.dump(b,open('$_PS/b1.json','w'))
+print(t.pure_single_merge('tradfi','纯行情-A定则','CBRS收涨11%','CBRS','',now,'$_PS/b1.json','$_PS/a.tsv'))")
+n=$((n+1)); [ "$_p2" = "None" ] || { echo "❌ pure1218[有诱因/隔天不算]: MU 有诱因、NBIS 隔天、SOXX 指数题,都不该拦,得 $_p2"; fail=$((fail+1)); }
+rm -rf "$_PS"
+
+# ── retro1218(12-18 有人在场,用户「改」):美股个股行只认本次行情所在交易日及之后建的题(AMD 12-17 +11.6% 被 12-16 SOXX 题盖住) ──
+_sd=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,datetime as dt
+s=u.spec_from_file_location('c','coverage.py');c=u.module_from_spec(s);s.loader.exec_module(c)
+from zoneinfo import ZoneInfo
+sess=c._et_date(int(dt.datetime(2026,12,17,16,0,tzinfo=ZoneInfo('America/New_York')).timestamp()))
+old={'id':388,'domain':'tradfi','title':'半导体ETF SOXX盘中涨5.1%，CBRS涨13%领涨','keywords':'SOXX,AMD,CBRS','created_at':'2026-12-16 23:14:49'}
+new={'id':433,'domain':'tradfi','title':'AMD收涨12%','keywords':'AMD','created_at':'2026-12-18 07:10:00'}
+pre={'id':500,'domain':'tradfi','title':'芯片股盘前走高，AMD盘前涨4%','keywords':'AMD','created_at':'2026-12-17 20:05:00'}
+a=c.covered('AMD',set(),[old],[],11.6,10,session_day=sess)[0]
+b=c.covered('AMD',set(),[old,new],[],11.6,10,session_day=sess)
+d=c.covered('AMD',set(),[old],[],11.6,10)[0]
+e=c.covered('AMD',set(),[pre],[],11.6,10,session_day=sess)[0]
+print(sess, c.topic_us_day(old), a, b[0], b[1], d, e)")
+n=$((n+1)); [ "$_sd" = "2026-12-17 2026-12-16 None 有题 433 有题 有题" ] || { echo "❌ retro1218[个股行跨交易日]: 应 2026-12-17 2026-12-16 None 有题 433 有题 有题(前日题不算/当日题算/无交易日信息照旧/当日盘前题算),得 $_sd"; fail=$((fail+1)); }
 
 # ── retro1201b(用户「拆吧」):下游错标按原因拆细类;撞名表前缀学习放到 2 字母(HPE→HP) ──
 _DS2=$(mktemp -d)

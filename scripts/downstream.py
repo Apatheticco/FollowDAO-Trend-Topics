@@ -127,7 +127,9 @@ def tickers(t):
         for a, syms in ALIAS.items():
             if a in k:
                 s |= syms
-    s |= {x for x in SYM.findall(t.get('original_title') or '') if x.rstrip('.') not in NOT_TICKER}
+    # retro1216:「LINK24小时涨」无空格时 SYM 把 24 粘进 ticker 成 LINK24,误报错标并被 learn_clash 记进撞名表(14767 12-16 07:00)
+    _ot = re.sub(r'(?<=[A-Z])(\d+\s*小时)', r' \1', t.get('original_title') or '')
+    s |= {x for x in SYM.findall(_ot) if x.rstrip('.') not in NOT_TICKER}
     s |= {x.split('.')[0] for x in list(s)}          # 000660.KS → 000660;BRK.B → BRK
     return s
 

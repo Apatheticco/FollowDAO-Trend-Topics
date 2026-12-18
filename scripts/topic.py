@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -346,6 +346,8 @@ def premarket_denom(domain, pcts, note='', ref=None):
 
 
 PAIR_QUOTE = re.compile(r'同句[:：]\s*\S{6,}')
+ETF_LEAD = re.compile(r'(ETF|(?<![A-Z])(SOXX|SMH|QQQ|SPY|DIA|XLK|XLF|XLE|ARKK|IWM|KWEB|IBIT)(?![A-Z])).*(领涨|领跌)')
+MEMBER_QUOTE = re.compile(r'成分已核[:：]\s*\S{4,}')
 
 
 def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
@@ -364,6 +366,11 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     if any(g == '并列暗示因果' for _, g, _, _ in res) and not PAIR_QUOTE.search(note or ''):
         block(f'并列暗示因果:{title}——诱因后并列的第二个标的,备注须写「同句:<源里说它也因此而动的原文>」,否则拆开或删掉并列半句',
               act, tid, rc, check='pair_causal')
+    # retro1216(12-16 23:00 自纠 10000004388):ETF/指数题写「X领涨/领跌」等于主张 X 是该 ETF 成分;CBRS 是否在 SOXX
+    #   里复审员和我都核不了(iShares 持仓取不到、新上市股常未纳入)。放行:备注写「成分已核:<源>」;核不了就去掉「领涨」只陈述。
+    if ETF_LEAD.search(title or '') and not MEMBER_QUOTE.search(note or ''):
+        block(f'ETF成分未核:{title}——ETF/指数题写「领涨/领跌」即主张该股是成分,备注须写「成分已核:<持仓源>」,核不了就删「领涨」改只陈述',
+              act, tid, rc, check='etf_member')
     import lint as _l
     _cm = _l.cross_midnight_word(title, _hour())
     if _cm:
@@ -539,12 +546,19 @@ def us_close_cst(now=None):
         return '04:00'
 
 
-def review_slot(title, keywords, now=None):
+def review_slot(title, keywords, now=None, extra=''):
     """盘中题的收盘复查时点(按排班轮次,v3.7.46 12-03 用户定新排班):韩日台澳/A股→当日 15:15;港股→当日 17:00 轻扫;
     欧股/美股→收盘后的下一个 07:00 轻扫(原 14:40/17:30/09:40)。"""
     import datetime as _dt
     now = now or _dt.datetime.now()
     hay = f'{title} {keywords}'
+    # 12-16 复盘(10000004375「协鑫科技盘中跌25%」挂到次日 07:00):标题/关键词只有中文公司名、没有市场标记时,
+    # 用价格腿里的代码(--pct 标签与备注里的 3800.HK/002506.SZ 等)判市场;标题有美股式大写代码的不借用(备注里常顺带提亚股)
+    if not (ASIA_KR_JP_TW.search(hay) or ASIA_HK_CN.search(hay) or EU.search(hay)) \
+            and not re.search(r'(?<![A-Za-z])[A-Z]{1,5}(?![A-Za-z])', title or ''):
+        codes = ' '.join(re.findall(r'\d{3,6}\.(?:HK|SZ|SH|SS|T|KS|KQ|TW|AX)(?![A-Za-z])', extra or ''))
+        if codes:
+            hay = f'{hay} {codes}'
     def at(day, hm):
         h, m = map(int, hm.split(':'))
         return day.replace(hour=h, minute=m, second=0, microsecond=0)
@@ -566,8 +580,15 @@ def _fmt_ms(ms):
     return _dt.datetime.fromtimestamp(int(ms) / 1000).strftime('%m-%d %H:%M')
 
 
-def auto_review(tid, title, keywords, domain, closed_ms=None):
+SETTLED = re.compile(r'收涨|收跌|收平|收于|收盘')
+
+
+def auto_review(tid, title, keywords, domain, closed_ms=None, extra=''):
     if domain != 'tradfi' or '盘中' not in (title or '') or os.environ.get('TOPIC_NO_REVIEW'):
+        return
+    # 12-16 复盘(10000004373「盘中跌破35000点后V转，收涨2.1%」定稿后又被挂次日复查):标题已写收盘数字=已定稿,不再挂
+    if SETTLED.search(title or ''):
+        print('  ↳ 标题已写收盘数字(已定稿),不挂收盘复查')
         return
     ev = os.environ.get('EVENT_WATCH') or os.path.join(D, 'event-watch.tsv')
     try:
@@ -585,7 +606,7 @@ def auto_review(tid, title, keywords, domain, closed_ms=None):
                 return
     except FileNotFoundError:
         pass
-    t = review_slot(title, keywords)
+    t = review_slot(title, keywords, extra=extra)
     r = subprocess.run([os.path.join(HERE, 'event.sh'), 'add', t.strftime('%Y-%m-%d'), 'review',
                         f'{tid}盘中题收盘定稿', t.strftime('%H:%M'), str(tid),
                         f'topic.py 自动挂(v3.7.1):盘中价建/改题,按收盘改「收涨/收跌」或撤;系统 tradfi 窗口内只撤不改'
@@ -673,6 +694,99 @@ def card_link(tid, title):
         pass
 
 
+def dup_recent_create(title, note=''):
+    """retro1217(12-17 23:00 轮):批量建题脚本被重跑一次,同一标题(欧洲央行加息题)2 分钟内建了两条(10000004413/4415),
+    事后撤重复时又认错了 id,把合规的指数题 10000004414 撤掉再恢复。拦在写前:近 120 分钟台账里已有同标题 create
+    (数字抹平后相同也算——重跑时行情漂移会把 6.1% 改成 6%)→ 拦。确是另一道题在 --note 写「重复已核:<理由>」。"""
+    if '重复已核' in (note or ''):
+        return None
+    import time as _t
+    act = os.environ.get('ACTIONS') or os.path.expanduser('~/.trend-scout/actions.tsv')
+    norm = lambda x: re.sub(r'[0-9.]+', '#', (x or '').strip())
+    me = norm(title); now = _t.time() * 1000
+    try:
+        for ln in open(act, encoding='utf-8'):
+            f = ln.rstrip('\n').split('\t')
+            if len(f) < 6 or f[1] != 'create':
+                continue
+            try:
+                ts = float(f[0])
+            except ValueError:
+                continue
+            if now - ts > 120 * 60 * 1000:
+                continue
+            old = f[5].split('→', 1)[-1]
+            if norm(old) == me:
+                return (f'近 120 分钟内已建过同标题题 {f[2]}「{old}」(12-17 批量脚本重跑致欧洲央行题重复建 10000004413/4415)——'
+                        f'别重复建;确是另一道题在 --note 写「重复已核:<理由>」')
+    except OSError:
+        return None
+    return None
+
+PURE_GROUP = re.compile(r'齐涨|齐跌|集体|普涨|普跌|板块|概念股|类股|股续涨|股续跌|股走高|股走低|股大涨|股大跌|股领涨|股领跌')
+
+
+def pure_single_merge(domain, rc, title, kws, note='', now=None, b0_path=None, act_path=None):
+    """12-18 用户定(看板同时挂着「AMD收涨12%」「CBRS收涨11%」「Astera Labs收涨15%」三道同场同向、没有原因的芯片单名题,
+    「这种只有涨幅、没有归因的,能不能合并」,选「脚本拦下、逼合并」):tradfi 纯行情单名题建题时,同一交易日(美股按美东交易日,
+    其余按 UTC 日期)、同一市场(美股/非美股)、同方向的纯行情题(单名或板块聚合)已在线 → 拦,并进那道题
+    (update 成「X股齐涨，A涨…、B涨…」,关键词补本标的)。确属不同板块、不该放一起的,--note 写「单独成题:<理由>」放行。"""
+    if (domain or '') != 'tradfi' or rc != '纯行情-A定则' or '单独成题' in (note or ''):
+        return None
+    t = title or ''
+    if PURE_GROUP.search(t) or TF_INDEX.search(t) or TF_MACRO.search(t) or US_NON_EQ.search(t):
+        return None
+    if len(re.findall(r'(?:涨|跌)\d+(?:\.\d+)?%', t)) != 1:
+        return None
+    me = _dir(t)
+    if not me:
+        return None
+    us = _is_us_equity({'title': t, 'keywords': kws if isinstance(kws, str) else ','.join(kws or []), 'domain': 'tradfi'})
+    day = _us_day if us else _utc_day
+    now = now if now is not None else time.time()
+    today = day(now)
+    act = act_path or os.environ.get('ACTIONS') or os.path.join(D, 'actions.tsv')
+    rcs, culled = {}, set()
+    try:
+        for ln in open(act, encoding='utf-8'):
+            f = ln.rstrip('\n').split('\t')
+            if len(f) < 4:
+                continue
+            if f[1] == 'create':
+                rcs[f[2]] = f[3]
+            elif f[1] in ('cull', 'cull-batch'):
+                culled.add(f[2])
+            elif f[1] == 'restore':
+                culled.discard(f[2])
+    except OSError:
+        return None
+    try:
+        tops = json.load(open(b0_path or os.environ.get('B0JSON') or os.path.join(D, 'b0-latest.json'), encoding='utf-8'))
+        tops = tops.get('topics', []) if isinstance(tops, dict) else tops
+    except Exception:
+        return None
+    hits = []
+    for o in tops:
+        oid = str(o.get('id'))
+        if o.get('status') != 0 or oid in culled or (o.get('domain') or '') != 'tradfi':
+            continue
+        if rcs.get(oid) not in ('纯行情-A定则', '板块聚合'):
+            continue
+        ot = o.get('title') or ''
+        if TF_INDEX.search(ot) or TF_MACRO.search(ot) or US_NON_EQ.search(ot):   # 指数/宏观题不是并题对象
+            continue
+        if _dir(ot) != me or _is_us_equity(o) != us:
+            continue
+        t1 = _ts(o.get('created_at'))
+        if t1 is None or day(t1) != today:
+            continue
+        hits.append(f'{oid}「{ot}」')
+    if not hits:
+        return None
+    return (f'同一交易日已有同向、没写原因的纯行情题在线:{"、".join(hits[:3])}——12-18 用户定:只有涨跌幅、没有归因的单名题不单独成题,'
+            f'并进那道题(update 成「X股齐涨，A涨…、B涨…」,标题至多两个数字,关键词补本标的);确属不同板块、不该放一起,--note 写「单独成题:<理由>」')
+
+
 def cmd_create(a, c):
     cards('create', a.title, a.domain, ref=a.title)
     _b0 = b0_stale(note_of(a))
@@ -688,6 +802,9 @@ def cmd_create(a, c):
     _pk = pure_kw_ticker_only(a.domain, a.rc, kw, note_of(a))
     if _pk:
         block(_pk, 'create', '-', a.rc, check='pure_kw_ticker_only')
+    _dr = dup_recent_create(a.title, note_of(a))
+    if _dr:
+        block(_dr, 'create', '-', a.rc, check='dup_recent_create')
     lint_and_pct(a.title, a.domain, a.pct, 'create', '-', a.rc, note_of(a))
     if a.domain == 'tradfi':
         _um = uncovered_move(a.title, a.pct, note_of(a))
@@ -726,6 +843,9 @@ def cmd_create(a, c):
     _ut = us_ticker_missing(a.domain, a.title, a.keywords, note_of(a))
     if _ut:
         block(_ut, 'create', '-', a.rc, check='us_ticker_missing')
+    _ps = pure_single_merge(a.domain, a.rc, a.title, a.keywords, note_of(a))
+    if _ps:
+        block(_ps, 'create', '-', a.rc, check='pure_single_merge')
     _tf = tradfi_floor(a.domain, a.title, note_of(a), a.keywords)
     if _tf:
         block(_tf, 'create', '-', a.rc, check='tradfi_floor')
@@ -823,7 +943,8 @@ def cmd_create(a, c):
         print('  🚨 回读不一致 ' + b)
     card_link(tid, a.title)
     print(f'✔ 建 {tid} [{a.rc}]「{a.title}」 tags={[t.get("id") for t in r.get("matched_tags") or []]} status={status}')
-    auto_review(tid, a.title, ','.join(kw), a.domain, closed_ms=_now() + 24 * 3600 * 1000)
+    auto_review(tid, a.title, ','.join(kw), a.domain, closed_ms=_now() + 24 * 3600 * 1000,
+                extra=' '.join([a.note or ''] + list(a.pct or [])))
     if not a.no_downstream:
         downstream([tid])
         en_readback(c, tid, a.title, a.domain)
@@ -990,7 +1111,8 @@ def cmd_update(a, c, status=None, act='update'):
         if _ph:
             print('  ' + _ph)
     if new_title:
-        auto_review(a.id, new_title, t.get('keywords') or '', t.get('domain'), closed_ms=t.get('closed_ts'))
+        auto_review(a.id, new_title, t.get('keywords') or '', t.get('domain'), closed_ms=t.get('closed_ts'),
+                    extra=' '.join([getattr(a, 'note', None) or ''] + list(getattr(a, 'pct', None) or [])))
     if not a.no_downstream and (kw is not None or getattr(a, 'tags', None) is not None or act == 'restore'):
         downstream([a.id])
     if new_title and not a.no_downstream:
