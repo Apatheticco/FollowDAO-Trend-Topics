@@ -170,20 +170,7 @@ def pure_price(t):
     only_name = bool(re.fullmatch(r'[A-Za-z0-9.\-]{1,16}', rest)) or bool(re.fullmatch(r'[\u4e00-\u9fff]{1,4}', rest)) or rest == ''
     return (only_name, big)
 
-def cross_midnight_word(title, hour):
-    """10-28 复盘(10000003332):22:05 建预告题写「美联储今晨2点将公布」,事件在次日凌晨——「今晨」读作已过去的今天早晨。
-    中午以后建题,标题里出现今晨/今早/今天凌晨/今日凌晨 → 应写明晨/次日凌晨或具体日期。返回提示或 None。"""
-    if hour is None or hour < 12:
-        return None
-    m = re.search(r'今晨|今早|今天凌晨|今日凌晨', title or '')
-    return f'跨午夜时间词:{hour}点后建题写「{m.group(0)}」,事件若在次日凌晨应写「明晨/次日凌晨/具体日期」' if m else None
-
-
-def ratio_like_time(title):
-    """10-29 复盘(10000003332):「美联储10:2维持利率不变」票数写成冒号,读者读成 10:02。
-    冒号后只有一位数(时刻的分钟必是两位)且不接 % → 当作比分/票数写法拦。"""
-    m = re.search(r'(?<![\d:])(\d{1,2}):(\d)(?![\d%])', title or '')
-    return f'「{m.group(0)}」易被读成时刻,票数/比分写成「X票对Y票」或「X比Y」' if m else None
+# 12-19 周报 W51 用户定:cross_midnight_word / ratio_like_time 影子满 0 命中删除(写作要求留在 fields-style)
 
 
 def mcap_gate_misjudged(note):

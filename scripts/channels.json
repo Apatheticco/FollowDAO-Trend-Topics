@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "version": "v3.7.58",
+  "version": "v3.7.60",
   "purpose": "通道清单单一事实源——checklist.sh start 从此生成模板;改通道只改本文件,禁止在 SKILL/脚本里另立清单",
   "modes": [
    "刷新",
@@ -8,14 +8,14 @@
    "轻扫"
   ],
   "note": "mode=both 两种模式都跑;mode=首扫 仅首扫。key 必须与历史 checklists.log.tsv 行名兼容(mark 用子串匹配)；v2.9.81 加 B0机审(机械闸产物,verify 强制)；v3.3.0 okx 三通道由 MCP 改为 okx.py 直连(用户 09-08 裁定去掉 OKX MCP)；v3.7.46 加轻扫:checklist.sh start 轻扫 只取 light=true 的通道(与 mode 字段无关)",
-  "changed": "v3.7.1 加「漏建对账」(第一个衡量漏建的数);v3.7.29(11-09) 首扫加「美股期货+夜盘」「本周前瞻(周一)」;v3.7.30(11-09) 加「权重同步」;v3.7.37(11-14 周报通读) 漏建对账补「突发」行与美股期货线、B0机审补⓪隔夜补射程;v3.7.38(11-21 周度同步包) 系统建status0过闸/下游回读 guard 改写;v3.7.39(11-28 W48 同步包) Wave5鲸鱼 fallback 链上红线改指针+Q22、漏建对账补突发库停更排查;v3.7.41(12-01) 加「摘要影子对照」——11-30 review 第 4 项影子试跑,两轮过了再把新闻/价格/看板通道改走 digest.py;v3.7.46(12-03 用户定新排班) 加轻扫模式——近 3 周 337 次建/改里推特列表只出 2 次、鲸鱼/OI/国债/日历/TG探针约 0 次,轻扫只留看板审核+漏建对账+到期事件+新闻汇总+okx 涨跌榜+热点扫描(light=true);v3.7.56(12-12 周报 W50 同步包) 摘要影子对照 guard 改成如实状态(两轮试跑都过、仍在影子跑、待用户定),news美股兜底砍 tradfi 新闻理由与 scan-playbook 对齐,TG/系统建过闸/下游回读/漏建对账/美股期货 guard 里满 30 天的病例沉 LESSONS「gates 12-12 沉降」"
+  "changed": "v3.7.1 加「漏建对账」(第一个衡量漏建的数);v3.7.29(11-09) 首扫加「美股期货+夜盘」「本周前瞻(周一)」;v3.7.30(11-09) 加「权重同步」;v3.7.37(11-14 周报通读) 漏建对账补「突发」行与美股期货线、B0机审补⓪隔夜补射程;v3.7.38(11-21 周度同步包) 系统建status0过闸/下游回读 guard 改写;v3.7.39(11-28 W48 同步包) Wave5鲸鱼 fallback 链上红线改指针+Q22、漏建对账补突发库停更排查;v3.7.41(12-01) 加「摘要影子对照」——11-30 review 第 4 项影子试跑,两轮过了再把新闻/价格/看板通道改走 digest.py;v3.7.46(12-03 用户定新排班) 加轻扫模式——近 3 周 337 次建/改里推特列表只出 2 次、鲸鱼/OI/国债/日历/TG探针约 0 次,轻扫只留看板审核+漏建对账+到期事件+新闻汇总+okx 涨跌榜+热点扫描(light=true);v3.7.56(12-12 周报 W50 同步包) 摘要影子对照 guard 改成如实状态(两轮试跑都过、仍在影子跑、待用户定),news美股兜底砍 tradfi 新闻理由与 scan-playbook 对齐,TG/系统建过闸/下游回读/漏建对账/美股期货 guard 里满 30 天的病例沉 LESSONS「gates 12-12 沉降」;v3.7.57(12-16) 漏建对账币线 60%→70%;v3.7.58(12-18) 漏建对账加「大盘股」行、美股个股行按交易日认题(session_day);v3.7.59(12-19 周报 W51 同步包) 摘要影子对照退役(digest.py check 停跑、digest.py all 保留供新闻窗口)、B0console 降为 b0-fetch 失败兜底、长桥块空=失败、news美股兜底补金十 fallback、满 30 天病例沉 LESSONS「gates 12-19 沉降」;v3.7.60(12-19) 通道不变,topic.py 加 old_factor_sector(旧因子+随板块不得写成单名原因)"
  },
  "channels": [
   {
    "key": "B0console",
    "mode": "both",
-   "call": "console list_trending_topics(24h,全状态,limit=100)",
-   "guard": "11-07 Q16:与 B0机审(b0-fetch 自动翻页)窗口不同(本行 24h、fetch 默认近 3 天)且同打一个 console-mcp 端点,total 本就不相等,不作交叉校验;本行只作 MCP 视图对照,截断问题由 b0-fetch 翻页解决",
+   "call": "仅当 B0机审(b0-audit.sh --fetch)取数失败时:console list_trending_topics(日期窗含今天,全状态,limit=100,按 has_more 翻页拉齐)",
+   "guard": "12-19 用户定:降为 b0-fetch 失败时的兜底(与 B0机审同打一个 console-mcp 端点,不作交叉校验)。b0-fetch 正常时填「✅(0:b0-fetch 正常,未用兜底)」;用了兜底填「✅(N:兜底手调 N 条)」并在报告标一句",
    "light": true
   },
   {
@@ -53,7 +53,7 @@
    "key": "美元DXY+SPY/QQQ",
    "mode": "both",
    "call": "followin metrics tradfi [DXY,SPY,QQQ,DIA,VIX](keywords ≤5)",
-   "guard": "spx必fail,SPY/QQQ/DIA兜底预判直塞(DIA 11-06 进 IDX)",
+   "guard": "spx必fail,SPY/QQQ/DIA兜底预判直塞(建题取价以长桥为主,见 gates 闸:时段铁律⓪)",
    "fallback": "fmp 限流/degraded → 长桥 quote SPY.US/QQQ.US/DIA.US + Yahoo DX-Y.NYB;VIX 用 Yahoo ^VIX,偶返空无兜底记 ⚠️"
   },
   {
@@ -66,13 +66,14 @@
    "key": "news美股兜底",
    "mode": "both",
    "call": "news query 不传asset_type",
-   "guard": "tradfi头条news已砍:news(asset_type=tradfi) 返回的是我方看板下游(热榜=看板),不能当新闻源(理由以 scan-playbook「Followin 调用细节」为准)"
+   "guard": "tradfi头条news已砍:news(asset_type=tradfi) 返回的是我方看板下游(热榜=看板),不能当新闻源(理由以 scan-playbook「Followin 调用细节」为准)",
+   "fallback": "news degraded/0 条 → 金十 search_flash(按当周热点词或标的名;本周 3 轮实测可用),长桥 news_search 交叉;都失败记 ⚠️ 半盲"
   },
   {
    "key": "摘要影子对照",
    "mode": "both",
-   "call": "~/.trend-scout/digest.py all(§1 与扫描同波跑,首扫自动现拉 24h);§5 自审前跑 ~/.trend-scout/digest.py check <run_ts>",
-   "guard": "影子试跑(11-30 review 第 4 项,用户 12-01「4做」;计划、三行与结果见 ~/.trend-scout/trial-digest.md):12-02 两轮试跑都过,仍在影子跑,待用户定是否切换(未切换);原 news事件面/价格10币/金/油/美元/B0console 通道本轮照跑,摘要只做对照、不替代;填法=「✅(DIGEST-CHECK: 新建/恢复=N 摘要可见=a 别的通道=b 新闻外=c 漏=0 价格=齐)」;漏≥1 或价格缺→记 ⚠️,报告「我自己发现的错」写明摘要漏了哪条、原通道里它在哪;切换与否由用户定,定之前不动其它通道",
+   "call": "~/.trend-scout/digest.py all(§1 与扫描同波跑,首扫自动现拉 24h;供新闻窗口/轻扫新闻汇总);影子对照 digest.py check 已停跑",
+   "guard": "12-19 用户定:摘要影子对照退役(Q28 已于 12-03 按默认「不切换」关闭,影子超出三行「最多 2 轮」仍每轮跑);本行只保留 digest.py all 供新闻窗口(刷新/轻扫距上一轮收尾 4–12h)与轻扫新闻汇总,不再跑 digest.py check。原 news事件面/价格/金/油/美元通道照跑、不受影响。填法=「✅(N:digest.py all 新闻 N 条)」",
    "fallback": "digest.py 退出码 2(新闻取数报错或价格缺)→ 记 ⚠️ 写清缺什么;原通道照跑不受影响",
    "light": true
   },
@@ -106,7 +107,7 @@
    "key": "A1主栈",
    "mode": "both",
    "call": "~/.trend-scout/tw-dump.py 2046422494643687464 --pages 4 --n 15(首扫;刷新加 --n 10 --since <last-full-refresh.txt 末行;轻扫不跑本通道,不能用 last-refresh>)",
-   "guard": "脚本直连,不起模型子进程(11-19 审计:原 haiku 子进程每路约 14 万 token、40 秒,脚本 8 秒 0 token)。server 降级梯写在脚本里:先 followin,配额耗尽或取数失败自动换 followdao-test(两边配额池独立;followdao-test 是 dev 端点,只作备选);末行 TWDUMP: 打印实际用的 server,『server=无』=两个都失败,才允许 circuit.sh 判死。填法=「✅(N:输出 N 条,server=…)」。"
+   "guard": "脚本直连,不起模型子进程(由来→LESSONS「gates 12-19 沉降」)。server 降级梯写在脚本里:先 followin,配额耗尽或取数失败自动换 followdao-test(两边配额池独立;followdao-test 是 dev 端点,只作备选);末行 TWDUMP: 打印实际用的 server,『server=无』=两个都失败,才允许 circuit.sh 判死。填法=「✅(N:输出 N 条,server=…)」。"
   },
   {
    "key": "A1科技栈",
@@ -153,7 +154,7 @@
   {
    "key": "漏建对账",
    "mode": "both",
-   "call": "~/.trend-scout/coverage.py（v3.7.1 过线涨跌逐个对账:美股/亚股=板块矩阵+近36h看板题 ticker 中 |日涨跌|≥10%;市值前10(megacap.json)≥3%、bigcap.json≥5% 也进对账(行首「大盘股」,12-16:有诱因门槛分档后 ±10% 抓不到,NVDA/ANT 晚建大半天),无诱因写「弃建|<代码>|无诱因|<日期>」;指数=IDX 线(QQQ±2.5% SPY/DIA±2% SOXX±5% KOSPI/日经/恒指/台股±3%);币=币安永续成交额≥2000万且|24h|≥70%(11-06 由30%上调到50%,12-09 再调到60%,12-16 用户定再调到70%);BTC/ETH 另按 ±5%/±7% 或 60 天新高新低(11-09);合约成交≥10亿美元且市值≥10亿美元(CoinGecko)的热点主流币 ±10%(11-11,市值取不到按过线报+半盲);金/银/WTI/布油跌破或站上关口(金每100美元、银每5美元、油每10美元)且创60天新低/新高(11-18,行首「大宗」,单一定义 coverage.py MACRO);只认币安 underlyingType=COIN;美股期货 ES/YM ±2%、NQ ±2.5% 同现货线(11-09);行首「突发」=~/news-alert 强关联入选事件(v3.7.34),指数/大宗/利率/汇率/BTC/ETH 宽标的不认有题,已由别题承接写「弃建|<event_key>|已由<题号>覆盖」;突发库超 60 分钟没更新先看 ~/news-alert/logs/run.err,区分源 401/停跑(记⚠️半盲)与无新入选;要么有题要么有弃建,否则报漏）",
+   "call": "~/.trend-scout/coverage.py（v3.7.1 过线涨跌逐个对账:美股/亚股=板块矩阵+近36h看板题 ticker 中 |日涨跌|≥10%(美股个股行只认同一美东交易日及之后建的题,session_day,v3.7.58);市值前10(megacap.json)≥3%、bigcap.json≥5% 也进对账(行首「大盘股」,12-16:有诱因门槛分档后 ±10% 抓不到,NVDA/ANT 晚建大半天),无诱因写「弃建|<代码>|无诱因|<日期>」;指数=IDX 线(QQQ±2.5% SPY/DIA±2% SOXX±5% KOSPI/日经/恒指/台股±3%);币=币安永续成交额≥2000万且|24h|≥70%(coverage.COIN_LINE,调档史见 gates 闸:A闸 meme 行①);BTC/ETH 另按 ±5%/±7% 或 60 天新高新低(11-09);合约成交≥10亿美元且市值≥10亿美元(CoinGecko)的热点主流币 ±10%(11-11,市值取不到按过线报+半盲);金/银/WTI/布油跌破或站上关口(金每100美元、银每5美元、油每10美元)且创60天新低/新高(11-18,行首「大宗」,单一定义 coverage.py MACRO);只认币安 underlyingType=COIN;美股期货 ES/YM ±2%、NQ ±2.5% 同现货线(11-09);行首「突发」=~/news-alert 强关联入选事件(v3.7.34),指数/大宗/利率/汇率/BTC/ETH 宽标的不认有题,已由别题承接写「弃建|<event_key>|已由<题号>覆盖」;突发库超 60 分钟没更新先看 ~/news-alert/logs/run.err,区分源 401/停跑(记⚠️半盲)与无新入选;要么有题要么有弃建,否则报漏）",
    "guard": "填法=末行 COVERAGE: 过线=N 有题=a 弃建=b 漏=c;漏≥1 逐条 topic.py create 建或 log-action.sh note - 留档 \"弃建|<标的>|<原因>|<日期>\",重跑到 漏=0 再 mark;**三大指数(SPY/QQQ/DIA)过线只能建,不写弃建(11-06 用户定;coverage 只认读数差 ≤1pp 的旧指数弃建)**(病例→LESSONS「gates 12-12 沉降」)",
    "fallback": "Yahoo/币安取数失败→ 手查板块矩阵过线标的并记 ⚠️半盲",
    "light": true
@@ -197,7 +198,7 @@
    "key": "美股期货+夜盘",
    "mode": "首扫",
    "call": "Yahoo ES=F/NQ=F/YM=F(coverage.py 同口径,IDX 线 2%/2.5%/2%)+长桥 quote 超大盘 10 只(名单=~/.trend-scout/megacap.json)取 overnight 块 vs 周五/上一交易日收盘",
-   "guard": "11-09 用户定(由来→LESSONS「gates 12-12 沉降」):首扫必跑,周一尤其——期货周日 18:00 ET=周一 07:00 北京开盘、长桥夜盘 20:00-04:00 ET。判线:期货按 IDX 线(过线=要么建要么弃建,漏建对账同口径);超大盘夜盘有诱因 ≥3%、无诱因 ≥10%;标题带「期货/夜盘」时段前缀,开盘后按正式盘 update。填法「✅(N:ES x% NQ y% YM z%;夜盘最大 X ±a%)」",
+   "guard": "11-09 用户定(由来→LESSONS「gates 12-12 沉降」):首扫必跑,周一尤其——期货周日 18:00 ET=周一 07:00 北京开盘、长桥夜盘 20:00-04:00 ET。判线:期货按 IDX 线(过线=要么建要么弃建,漏建对账同口径);超大盘夜盘有诱因 ≥3%、无诱因 ≥10%;标题带「期货/夜盘」时段前缀,开盘后按正式盘 update;长桥 overnight 块返回空=取数失败(不当 ✅,走 fallback);换月周(季月交割前约一周)期货涨跌有换月价差,以现货指数核(12-16 ES=F +2.1% 实为换月,SPY +1.1%)。填法「✅(N:ES x% NQ y% YM z%;夜盘最大 X ±a%)」",
    "fallback": "Yahoo 取不到→Hyperliquid xyz:XYZ100/OKX QQQ-USDT-SWAP 作期货替身并标 ⚠️;长桥失败→HL xyz 股票永续"
   },
   {

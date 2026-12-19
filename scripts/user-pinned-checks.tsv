@@ -5,3 +5,8 @@ domain	用户定 create 必传 domain(crypto/tradfi)
 lint:法人全名	08-13 用户点名 v2.9.43 价格锚主语用 ticker、禁法人全名
 megacap_cull	超大盘有诱因 3% 线撤题检查(11-09 用户定;12-12 周报 W50 用户选「两条都列入」)
 us_ticker_missing	美股题主体须带 ticker(12-06 Q8 用户定;12-12 周报 W50 用户选「两条都列入」)
+tradfi_floor	美股有诱因单名三档门槛(11-02/11-09/12-09 用户定;12-12 被自动影子,12-19 周报 W51 用户定恢复并列入)
+lint:疑问句	疑问句/悬念标题拦截(v2.9.68;12-19 周报 W51 用户定恢复并列入:零拦截是因为都照做)
+keywords_count	keywords≤5 接口约束(12-19 周报 W51 用户定恢复并列入)
+token_word_clash	tradfi 关键词撞同名代币(10-28;12-19 周报 W51 用户定恢复并列入:BB/ANT 同名代币风险仍在)
+old_factor_sector	旧因子+随板块拦截(12-19 用户定,盲审 W51 第 9 题 NVDA 归因点名)

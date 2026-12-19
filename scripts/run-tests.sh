@@ -2108,16 +2108,14 @@ n=$((n+1)); CHECKLIST_FILE="$_T/cl.tsv" REFRESH_FILE="$_T/rf.txt" "$HOME/.trend-
 if CHECKLIST_FILE="$_T/cl.tsv" REFRESH_FILE="$_T/rf.txt" "$HOME/.trend-scout/log-snapshot.sh" refresh >/dev/null 2>&1 || [ -s "$_T/rf.txt" ]; then echo "❌ log-snapshot refresh(10-24): 清单未归档时应拒写"; fail=$((fail+1))
 else rm -f "$_T/cl.tsv"; CHECKLIST_FILE="$_T/cl.tsv" REFRESH_FILE="$_T/rf.txt" "$HOME/.trend-scout/log-snapshot.sh" refresh >/dev/null 2>&1 && [ -s "$_T/rf.txt" ] || { echo "❌ log-snapshot refresh(10-24): 清单已归档时应放行"; fail=$((fail+1)); }; fi; rm -rf "$_T"
 
-# ── v3.7.18(10-26 用户定):豁免②只剩成交额时须 24h≥±15%(盲审 W42 BAT 11%、IN 2.2%、CAP 15%)────────
-n=$((n+1)); python3 - <<'PYV' || { echo "❌ topic.vol_only_exempt(v3.7.18): 成交额单项豁免须配 24h≥±15%"; fail=$((fail+1)); }
+# ── 12-19 周报 W51 用户定:vol_only_exempt / cross_midnight_word / ratio_like_time / tier_override 影子满 0 命中,删检查 ──
+n=$((n+1)); python3 - <<'PYV' || { echo "❌ shadow-del1219: 四项已删检查不应再存在/再拦"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
-import topic
-assert topic.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗|pct.py bn INUSDT 24h +2.216% 合约2.1亿')
-assert topic.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗|bn BATUSDT 24h +10.71% 额1.53亿')
-assert topic.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗|无读数')
-assert not topic.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗|pct.py bn CAPUSDT 24h +15.036% 合约2.9亿')
-assert not topic.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✓|24h +3%')
-assert not topic.vol_only_exempt('改数字,无四查行')
+import topic, lint
+assert not hasattr(topic,'vol_only_exempt')
+assert not hasattr(lint,'cross_midnight_word') and not hasattr(lint,'ratio_like_time')
+src=open(os.path.expanduser('~/.trend-scout/topic.py'),encoding='utf-8').read()
+assert "check='tier_override'" not in src and "check='vol_only_exempt'" not in src
 PYV
 
 # ── 10-26 复盘:-T 备注漏读 / 同品种族反向题 / note 枚举提示 ────────────────────────────
@@ -2179,9 +2177,6 @@ import pct, lint, topic
 r=pct.check('恒瑞医药三季度净利增89%，港股收涨11%',['恒瑞医药=49.56/44.72']); assert r[0][0]=='OK', r
 r=pct.check('恒瑞医药三季度净利增89%，港股收涨15%',['恒瑞医药=49.56/44.72']); assert r[0][0]=='FAIL', r
 r=pct.check('恒瑞医药三季度净利增89%，港股收跌11%',['恒瑞医药=49.56/44.72']); assert r[0][0]=='FAIL', r
-assert lint.cross_midnight_word('美联储今晨2点将公布利率决议',22)
-assert lint.cross_midnight_word('美联储今晨2点将公布利率决议',9) is None
-assert lint.cross_midnight_word('美联储明晨2点将公布利率决议',22) is None
 assert topic.pending_hint(2,'13624') and 'publish' in topic.pending_hint(2,'13624')
 assert topic.pending_hint(0,'13624') is None
 assert topic.spot_clash(['ULBI','Ultralife','ENS','EnerSys'],{'ENS','BTC'})==['ENS']
@@ -2192,9 +2187,6 @@ PYS
 n=$((n+1)); python3 - <<'PYT' || { echo "❌ retro1029: 票数冒号写法/市值关口判据"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
 import lint
-assert lint.ratio_like_time('美联储10:2维持利率不变，BTC报8.06万美元')
-assert lint.ratio_like_time('美国今晚20:30将公布三季度GDP，预期增3.2%') is None
-assert lint.ratio_like_time('美联储维持利率不变、两票主张加息，BTC报8.01万美元') is None
 assert lint.mcap_gate_misjudged('四查:幅度✗ 成交额✗ 市值关口✗ 硬事件✗(+25%<30%;182万美元;现1440万已回1500万下;转发非事件)')
 assert lint.mcap_gate_misjudged('四查:幅度✗ 成交额✗ 市值关口✗ 硬事件✗(30天高点1320万,未触及1500万)') is None
 assert lint.mcap_gate_misjudged('四查:幅度✗ 成交额✗ 市值关口✓ 硬事件✗') is None
@@ -2308,9 +2300,8 @@ import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.modul
 import sys;sys.path.insert(0,'.');import lint;lint.meme_scope=lambda *a,**k:True
 r=lambda sym:(-47.3,4.0,'币安永续')
 a=t.sicha_auto({'title':'JCT 24小时跌34%，币安合约成交3.7亿美元','keywords':'JCT'},'缺诱因-未达线','硬事件✗',reader=r)
-b=t.vol_only_exempt('四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗ 24h -47%')
-print(a[0], bool(b), t.VOL_EXEMPT_AMP)")
-n=$((n+1)); [ "$_va" = "fill True 70.0" ] || { echo "❌ volamp1106: 应为 fill True 70.0(12-16 随纯行情线),得 $_va"; fail=$((fail+1)); }
+print(a[0], t.VOL_EXEMPT_AMP)")
+n=$((n+1)); [ "$_va" = "fill 70.0" ] || { echo "❌ volamp1106: 应为 fill 70.0(12-16 随纯行情线),得 $_va"; fail=$((fail+1)); }
 
 # retro1105:主网上线/TGE 算硬事件不进机械撤;亚洲业绩题配收盘涨跌须写公告时间、晚于收盘拦
 _r5=$(cd "$D" && python3 -W ignore -c "
@@ -2504,7 +2495,9 @@ n=$((n+1)); grep -qF $'\tlog-action:rc非枚举\t拦\tnote\t99990001\t' "$_K/h.t
 n=$((n+1)); python3 - "$_K" <<'EOF' || { echo "❌ retro.py(v3.7.22): 减法候选四类判据不对(见上)"; fail=$((fail+1)); }
 import os,sys,time,importlib.util
 d=sys.argv[1]; now=time.time(); ms=lambda dd:int((now-dd*86400)*1000)
-os.environ.update(CHECK_HITS=d+'/kh.tsv', GATE_USAGE=d+'/gu.tsv', GATES=d+'/nogates')
+os.environ.update(CHECK_HITS=d+'/kh.tsv', GATE_USAGE=d+'/gu.tsv', GATES=d+'/nogates', USER_PINNED=d+'/nopin.tsv', CHECK_SINCE=d+'/since.tsv')
+open(d+'/nopin.tsv','w').write('')   # 12-19 W51:prune 与影子同口径(亲定名单+各检查首次在册),夹具隔离真名单
+open(d+'/since.tsv','w').write(''.join(f"{ms(40)}\t{c}\n" for c in ('lint:疑问句','price_only','tradfi_floor')))
 open(d+'/kh.tsv','w').write(f"{ms(40)}\tprice_only\t拦\tcreate\t-\tx\n{ms(2)}\tprice_only\t拦\tcreate\t-\tx\n{ms(2)}\ttradfi_floor\t拦\tcreate\t-\tx\n"
                             + ''.join(f"{ms(1)}\ttradfi_floor\t豁免\tcreate\t1\tx\n" for _ in range(3)))
 s=importlib.util.spec_from_file_location('retro',os.path.expanduser('~/.trend-scout/retro.py')); r=importlib.util.module_from_spec(s); s.loader.exec_module(r)
@@ -2761,8 +2754,8 @@ n=$((n+1)); [ "$(_tw9 create --domain tradfi --title '美国10月CPI将于周二
   && python3 -c "import json,sys;t=json.load(open('$_W9/c.json'))['topics'][-1];sys.exit(0 if t.get('score_weight')==$_wA else 1)" && grep -q "权重:A+$_wA" "$_W9/ta.tsv" \
   && awk -F'\t' -v id="$(python3 -c "import json;print(json.load(open('$_W9/c.json'))['topics'][-1]['id'])")" '$2==id && $3=="A" && $4=="auto"' "$_W9/wt.tsv" | grep -q . \
   || { echo "❌ weight1109b: CPI 预告题建题应传 score_weight=A 档值、台账备注带「权重:A+$_wA」、weights-tier.tsv 记 auto 档"; fail=$((fail+1)); }
-n=$((n+1)); [ "$(_tw9 create --domain crypto --title 'JCT 24小时涨254%，币安合约成交19亿美元' --keywords 'JCT' --rc 纯行情-A定则 --note '回归:人工档无理由' --tier A)" != "0" ] \
-  || { echo "❌ weight1109c: --tier 不带 --tier-why 应拦"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(_tw9 create --domain crypto --title 'JCT 24小时涨254%，币安合约成交19亿美元' --keywords 'JCT' --rc 纯行情-A定则 --note '回归:人工档非法字母' --tier E)" != "0" ] \
+  || { echo "❌ weight1109c: --tier 非 A/B/C/D 应拒(12-19 起 --tier-why 可选)"; fail=$((fail+1)); }
 _now9=$(python3 -c 'import time;print(int(time.time()*1000))')
 cat > "$_W9/sb0.json" <<EOF9
 {"fetched_at":"$(date '+%Y-%m-%dT%H:%M:%S')","topics":[
@@ -2874,7 +2867,8 @@ _old=$(( $(date +%s) - 40*86400 ))000; _now2=$(date +%s)000
 printf '%s\tlint:疑问句\t拦\tcreate\t-\tx\n' "$_old" > "$_SH/h2.tsv"; printf '%s\tkw_count\t拦\tcreate\t-\tx\n' "$_now2" >> "$_SH/h2.tsv"
 : > "$_SH/s2.tsv"
 for _c in kw_count "lint:疑问句" zero_chk pin_chk; do printf '%s\t%s\n' "$_old" "$_c"; done > "$_SH/since.tsv"   # 周报W50:零拦截按各检查首次在册日算,旧用例的检查都设为 40 天前在册
-_sh2=$(cd "$D" && CHECK_SINCE="$_SH/since.tsv" CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s2.tsv" ASKS="$_SH/asks.tsv" python3 -c '
+: > "$_SH/nopin.tsv"
+_sh2=$(cd "$D" && USER_PINNED="$_SH/nopin.tsv" CHECK_SINCE="$_SH/since.tsv" CHECK_HITS="$_SH/h2.tsv" SHADOW_RETIRE="$_SH/s2.tsv" ASKS="$_SH/asks.tsv" python3 -c '
 import retro
 retro.check_inventory = lambda: {"kw_count", "lint:疑问句", "zero_chk"}
 print("\n".join(retro.shadow_cycle()))' 2>&1)
@@ -3394,6 +3388,62 @@ e=c.covered('AMD',set(),[pre],[],11.6,10,session_day=sess)[0]
 print(sess, c.topic_us_day(old), a, b[0], b[1], d, e)")
 n=$((n+1)); [ "$_sd" = "2026-12-17 2026-12-16 None 有题 433 有题 有题" ] || { echo "❌ retro1218[个股行跨交易日]: 应 2026-12-17 2026-12-16 None 有题 433 有题 有题(前日题不算/当日题算/无交易日信息照旧/当日盘前题算),得 $_sd"; fail=$((fail+1)); }
 
+# ── weekly1219(12-19 周报 W51 有人在场,用户批):权威事件匹配/TSLA 核心池/门槛漏词/撤题比对抹数字/bn:/并题分市场 ──
+_w51=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,sys,io,contextlib
+sys.path.insert(0,'.')
+with contextlib.redirect_stdout(io.StringIO()):
+  s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+import weight
+R=t.AUTH_RE
+a=bool(R.search('补诱因:权威事件:监管正式裁决(FDA完整回复函CRL)+一手源FDA CRL公开库')) and not R.search('权威事件:据报收购+彭博')
+b=weight.classify('tradfi','财报超预期，TSLA收涨6.2%')[0]=='B'
+c=t.tradfi_floor('tradfi','A股机器人概念十余股涨停，双环传动涨停、拓普集团收涨7.8%','有诱因') is None and t.tradfi_floor('tradfi','英国央行意外维持利率4%不变，英镑短线跌0.5%','有诱因') is None and t.tradfi_floor('tradfi','财报超预期，JBL涨4%','有诱因') is not None
+import json,tempfile,os
+f=tempfile.NamedTemporaryFile('w',suffix='.json',delete=False);json.dump({'topics':[{'id':9,'title':'X收涨7.8%'},{'id':8,'title':'MU收涨7%'}]},f);f.close()
+d=t.cull_title_drift({'id':9,'title':'X收涨7.9%'},'',b0_path=f.name) is None and t.cull_title_drift({'id':8,'title':'MRVL收涨7%'},'',b0_path=f.name) is not None
+os.unlink(f.name)
+m=re=t.re.match
+e=t._mkt({'title':'三星电子收涨8%','keywords':'005930.KS','domain':'tradfi'})=='KR' and t._mkt({'title':'港股泡泡玛特收涨9%','keywords':'9992.HK','domain':'tradfi'})=='HK' and t._mkt({'title':'AMD收涨12%','keywords':'AMD','domain':'tradfi'})=='US'
+t.pct=None
+import pct; pct._curl=lambda url:{'lastPrice':'2','openPrice':'1','closeTime':int(__import__('time').time()*1000)}
+pct.stale_min=lambda d:None
+with contextlib.redirect_stdout(io.StringIO()):
+  g=t.expand_bn(['ETH=bn:ETHUSDT','以太坊=bn:eth'])==['ETH=2/1','以太坊=2/1']
+print(a,b,c,d,e,g)")
+n=$((n+1)); [ "$_w51" = "True True True True True True" ] || { echo "❌ weekly1219[权威事件/TSLA核心池/门槛漏词/撤题抹数字/并题分市场/bn:]: 应全 True,得 $_w51"; fail=$((fail+1)); }
+# weekly1219b:note 的 rc 简称「自审/自审七查/自纠」自动记「自审发现」;prune 零拦截不列亲定名单
+_LW=$(mktemp -d)
+ACTIONS="$_LW/a.tsv" REJ="$_LW/r.tsv" "$D/log-action.sh" note - 自纠 "回归:别名" >/dev/null 2>&1
+printf '%s\tprice_only\t拦\tcreate\t-\tx\n' "$(( $(date +%s) - 40*86400 ))000" > "$_LW/kh.tsv"
+_pp=$(cd "$D" && CHECK_HITS="$_LW/kh.tsv" GATE_USAGE="$_LW/gu.tsv" USER_PINNED="$_LW/pin.tsv" python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('r','retro.py');r=u.module_from_spec(s);s.loader.exec_module(r)
+open('$_LW/pin.tsv','w').write('x\tlowvol\n')
+r.zero_hit_checks=lambda days=30,now=None:['lowvol','foo_check']
+r.user_pinned=lambda:{'lowvol'}
+L='\n'.join(r.prune(30))
+print('foo_check' in L, '、lowvol' not in L and ':lowvol' not in L)")
+n=$((n+1)); [ "$(cut -f4,5 "$_LW/a.tsv" 2>/dev/null)" = $'自审发现\t自纠|回归:别名' ] && [ "$_pp" = "True True" ] \
+  || { echo "❌ weekly1219b[rc简称别名/prune不列亲定]: 台账「$(cut -f4,5 "$_LW/a.tsv" 2>/dev/null)」prune「$_pp」"; fail=$((fail+1)); }
+rm -rf "$_LW"
+
+# ── oldfactor1219(12-19 用户定,盲审 W51 第 9 题 NVDA 归因点名):旧因子+随板块不得写成单名诱因 ──
+_of=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,sys,io,contextlib,datetime
+sys.path.insert(0,'.')
+with contextlib.redirect_stdout(io.StringIO()):
+  s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+now=datetime.datetime(2026,12,17,17,5).timestamp(); f=t.old_factor_sector
+n='归因三问②因子12-16已出(彭博),当日同向收涨3.4%'; T='Anthropic洽谈借款购芯片，NVDA收涨12%'
+r=[bool(f('tradfi','有诱因-多源',T,n,now)), bool(f('tradfi','有诱因-多源',T,n+';板块对照:费半 +7.33%',now)),
+   f('tradfi','有诱因-多源',T,n+';板块对照:费半 +4%',now) is None,
+   f('tradfi','有诱因-多源',T,n+';板块对照:费半 +7.33%;新进展:12-17高盛阿波罗确认170亿美元债务协议',now) is None,
+   f('tradfi','有诱因-多源','X，NVDA收涨12%','因子12-17已出',now) is None,
+   f('crypto','有诱因-多源','X，ETH涨12%',n,now) is None,
+   f('tradfi','有诱因-多源','X，NVDA收跌6%',n+';板块对照:费半 +2%',now) is None]
+print(all(r), r)")
+n=$((n+1)); case "$_of" in True*) ;; *) echo "❌ oldfactor1219[旧因子+随板块]: 应全 True,得 $_of"; fail=$((fail+1));; esac
 # ── retro1201b(用户「拆吧」):下游错标按原因拆细类;撞名表前缀学习放到 2 字母(HPE→HP) ──
 _DS2=$(mktemp -d)
 printf '%s\n' $'1795000000000\tCHAINFLIP\tFLP\t手工\t1\t' $'1795000000001\t比特币矿企\tBTC\t手工\t2\t' > "$_DS2/clash.tsv"

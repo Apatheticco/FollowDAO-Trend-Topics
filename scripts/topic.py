@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -243,8 +243,9 @@ def expand_bn(specs):
     import pct
     out = []
     for sp in specs:
-        m = re.match(r'\s*([^=]+?)\s*=\s*bn\s*$', sp)
-        t = re.search(r'[A-Z][A-Z0-9]{1,14}', m.group(1)) if m else None
+        # 12-19 周报 W51:照 yahoo: 写法类推成「标签=bn:ETHUSDT」本周被拒 3 次——bn 后可带「:合约号」
+        m = re.match(r'\s*([^=]+?)\s*=\s*bn(?:\s*[:：]\s*([A-Za-z0-9]{2,20}))?\s*$', sp)
+        t = (re.match(r'[A-Z0-9]+', m.group(2).upper()) if m.group(2) else re.search(r'[A-Z][A-Z0-9]{1,14}', m.group(1))) if m else None
         if not t:
             out.append(sp)
             continue
@@ -350,6 +351,51 @@ ETF_LEAD = re.compile(r'(ETF|(?<![A-Z])(SOXX|SMH|QQQ|SPY|DIA|XLK|XLF|XLE|ARKK|IW
 MEMBER_QUOTE = re.compile(r'成分已核[:：]\s*\S{4,}')
 
 
+OLD_FACTOR = re.compile(r'因子\s*(\d{1,2})[-/](\d{1,2})\s*(?:日)?\s*(?:已出|已发|已公布|就出)')
+SECTOR_REF = re.compile(r'板块对照[:：]\s*([^\s,，;；|]+?)\s*([+-]?\d+(?:\.\d+)?)%')
+NEW_DEV = re.compile(r'新进展[:：]\s*\S{6,}')
+
+
+def old_factor_sector(domain, rc, title, note, now=None):
+    """12-19 用户定(盲审 W51 第 9 题「Anthropic洽谈借款购芯片，NVDA收涨12%」点名归因不对):诱因前一交易日就已出、
+    当天又跟着板块一起动——把旧消息+板块普涨写成单名诱因。12-16 消息出、NVDA 当日已收涨 3.4%;12-17 费半 +7.33%,
+    NVDA +12% 不到板块的 2 倍。归因三问②原来只看「昨天方向相反才删」,同向一律放过。
+    触发:tradfi、rc 有诱因-*、备注归因三问②写了「因子MM-DD已出」且早于建题所在交易日。
+    须在备注写「板块对照:<指数/ETF> ±x%」;同向且个股涨跌幅不到板块的 2 倍 → 拦,改写板块题;
+    当天确有新进展(签约/确认/新数据)→ 备注写「新进展:<当天新事实+源>」放行。"""
+    if (domain or '') != 'tradfi' or not (rc or '').startswith('有诱因') or NEW_DEV.search(note or ''):
+        return None
+    m = OLD_FACTOR.search(note or '')
+    if not m:
+        return None
+    import datetime as _dt
+    now = now if now is not None else time.time()
+    us = _is_us_equity({'title': title, 'keywords': '', 'domain': 'tradfi'})
+    today = _dt.date.fromisoformat((_us_day if us else _utc_day)(now))
+    try:
+        fd = _dt.date(today.year, int(m.group(1)), int(m.group(2)))
+    except ValueError:
+        return None
+    if fd > today:
+        fd = fd.replace(year=fd.year - 1)
+    if fd >= today:
+        return None
+    sx = re.search(r'(涨|跌)(\d+(?:\.\d+)?)%', title or '')
+    if not sx:
+        return None
+    x = float(sx.group(2)) * (1 if sx.group(1) == '涨' else -1)
+    ref = SECTOR_REF.search(note or '')
+    if not ref:
+        return (f'旧因子:{title}——诱因 {m.group(1)}-{m.group(2)} 就已出(早于本交易日),备注须写「板块对照:<所在板块指数/ETF> ±x%」'
+                f'核个股是不是只在跟板块走(12-19 盲审 NVDA:旧消息+费半普涨被写成单名诱因);当天另有新进展写「新进展:<新事实+源>」')
+    y = float(ref.group(2))
+    if x * y > 0 and abs(x) < 2 * abs(y):
+        return (f'旧因子+随板块:{title}——诱因 {m.group(1)}-{m.group(2)} 就已出,今天 {x:+g}% 不到板块 {ref.group(1)} {y:+g}% 的 2 倍,'
+                f'是跟着板块走,不能把旧消息写成单名原因→改写板块题(「X板块走高，A涨…」)或删因果只留价格;'
+                f'当天确有新进展写「新进展:<新事实+源>」')
+    return None
+
+
 def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     import lint, pct
     res = lint.lint_title(title, domain)
@@ -363,6 +409,9 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     # 12-01(用户「改吧」):「并列暗示因果」由提示升为拦截。11-14 起只 WARN,11-24 ADI 照样只写并列被复审挑战成立
     #   (复审挑战·归因 修过 2 次仍重犯);12-01 系统题 RBRK 指引+「ANT跌3.3%」同型。放行条件:备注贴出源里写明第二标的
     #   也因此而动的那句原文,格式「同句:<原文>」;贴不出就拆成两题或删掉并列的那半句。
+    _of = old_factor_sector(domain, rc, title, note)
+    if _of:
+        block(_of, act, tid, rc, check='old_factor_sector')
     if any(g == '并列暗示因果' for _, g, _, _ in res) and not PAIR_QUOTE.search(note or ''):
         block(f'并列暗示因果:{title}——诱因后并列的第二个标的,备注须写「同句:<源里说它也因此而动的原文>」,否则拆开或删掉并列半句',
               act, tid, rc, check='pair_causal')
@@ -372,12 +421,7 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
         block(f'ETF成分未核:{title}——ETF/指数题写「领涨/领跌」即主张该股是成分,备注须写「成分已核:<持仓源>」,核不了就删「领涨」改只陈述',
               act, tid, rc, check='etf_member')
     import lint as _l
-    _cm = _l.cross_midnight_word(title, _hour())
-    if _cm:
-        block(_cm + f':{title}', act, tid, rc, check='cross_midnight_word')
-    _rt = _l.ratio_like_time(title)
-    if _rt:
-        block(_rt + f':{title}', act, tid, rc, check='ratio_like_time')
+    # 12-19 周报 W51 用户定:cross_midnight_word / ratio_like_time 零拦截 30 天+影子 14 天 0 命中,删检查(写作要求留在 fields-style)
     if pcts:
         # 11-06 复盘:一个 --pct 里塞了两组「费半ETF=a/b,纳指100=c/d」被当成一个标签——按「,标签=」拆开
         pcts = [q.strip() for p0 in pcts for q in re.split(r'[,，](?=[^,，=]+=)', p0) if q.strip()]
@@ -741,7 +785,9 @@ def pure_single_merge(domain, rc, title, kws, note='', now=None, b0_path=None, a
     me = _dir(t)
     if not me:
         return None
-    us = _is_us_equity({'title': t, 'keywords': kws if isinstance(kws, str) else ','.join(kws or []), 'domain': 'tradfi'})
+    _me_t = {'title': t, 'keywords': kws if isinstance(kws, str) else ','.join(kws or []), 'domain': 'tradfi'}
+    us = _is_us_equity(_me_t)
+    mk = _mkt(_me_t)
     day = _us_day if us else _utc_day
     now = now if now is not None else time.time()
     today = day(now)
@@ -775,7 +821,7 @@ def pure_single_merge(domain, rc, title, kws, note='', now=None, b0_path=None, a
         ot = o.get('title') or ''
         if TF_INDEX.search(ot) or TF_MACRO.search(ot) or US_NON_EQ.search(ot):   # 指数/宏观题不是并题对象
             continue
-        if _dir(ot) != me or _is_us_equity(o) != us:
+        if _dir(ot) != me or _mkt(o) != mk:   # 12-19 周报 W51:原来只分美/非美,港股与韩股同日同向会被误拦
             continue
         t1 = _ts(o.get('created_at'))
         if t1 is None or day(t1) != today:
@@ -877,12 +923,13 @@ def cmd_create(a, c):
         _cq = close_quote_stale(a.title, note_of(a), kw)
         if _cq:
             block(_cq, 'create', '-', a.rc, check='close_quote_stale')
-    # 11-09 用户定(v3.7.30):排序权重四档,判档单一定义=weight.py/weights.json;--tier 人工指定须带 --tier-why
+    # 11-09 用户定(v3.7.30):排序权重四档,判档单一定义=weight.py/weights.json;--tier 人工指定(12-19 起 --tier-why 可选)
     import weight as _wt
     if a.tier:
-        if a.tier not in ('A', 'B', 'C', 'D') or not (a.tier_why or '').strip():
-            block('--tier 只能是 A/B/C/D,且必须带 --tier-why 写人工定档理由(如「大热点闸触发」)', 'create', '-', a.rc, check='tier_override', fatal=True)
-        _tier, _w, _why = a.tier, _wt.tier_weight(a.tier), '人工:' + a.tier_why.strip()
+        # 12-19 周报 W51 用户定:tier_override(必须带 --tier-why)零拦截+影子 0 命中删检查;档位字母仍须合法(参数校验,不是规则)
+        if a.tier not in ('A', 'B', 'C', 'D'):
+            sys.exit(f'--tier 只能是 A/B/C/D(收到 {a.tier})')
+        _tier, _w, _why = a.tier, _wt.tier_weight(a.tier), '人工:' + ((a.tier_why or '').strip() or '未写理由')
     else:
         _tier, _w, _why = _wt.classify(a.domain, a.title, ','.join(kw), note_of(a))
     _wtag = f'｜权重:{_tier}{_w:+g}({_why})'
@@ -1054,9 +1101,6 @@ def cmd_update(a, c, status=None, act='update'):
         _me = macro_expect(new_title, note_of(a))
         if _me:
             block(_me, act, a.id, a.rc, check='macro_expect')
-        _ve = vol_only_exempt(note_of(a))
-        if _ve:
-            block(_ve, act, a.id, a.rc, check='vol_only_exempt')
         # 10-15 retro:「复审挑战·价格腿」重犯 5 次,典型=承接后改成既成事实却没价格反应(3138)。承接更新缺价格腿直接拦;
         # 监管/上架/预告等合法豁免在备注写「豁免价格腿:<理由>」放行
         if a.rc == '承接更新' and '豁免价格腿' not in (note_of(a)):
@@ -1177,20 +1221,7 @@ def recent_block(tid, rows, now_ms, window_ms=600000):
 VOL_EXEMPT_AMP = float(os.environ.get('TS_VOL_AMP', '70'))   # 12-16 随纯行情线 60→70;12-09 随纯行情线 50→60;11-06 用户定:豁免②单独成立所需 24h 幅度 15%→50%(与纯行情线一致,成交额不再单独构成诱因)
 
 
-def vol_only_exempt(note):
-    """v3.7.18(10-26 用户定「收紧到±15%」,11-06 再上调到 ±50%,常量 VOL_EXEMPT_AMP):meme 豁免②「24h 成交额>2亿」单独成立时,还须 24h 涨跌 ≥±50%(实际已与①重合,成交额只作佐证)。
-    由来:盲审 W42 BAT 涨11%(靠成交额留)用户判撤;同周 IN 涨2.2%、CAP 涨15% 也是只靠成交额留的。
-    四查只有成交额 ✓、其余全 ✗ 时,备注里的 24h 读数须有一个 |x|≥15,否则拦(该撤:缺诱因-未达线,四查行成交额记 ✗)。"""
-    n = note or ''
-    if not re.search(r'四查[:：]\s*幅度✗\s*成交额✓\s*市值关口✗\s*硬事件✗', n):
-        return None
-    vals = [abs(float(v)) for v in re.findall(r'24h\s*([+-]?\d+(?:\.\d+)?)%', n)]
-    if vals and max(vals) >= VOL_EXEMPT_AMP:
-        return None
-    return (f'meme 豁免②只剩成交额一项成立时须 24h 涨跌 ≥±{VOL_EXEMPT_AMP:g}%(10-26 定15%,11-06 上调到50%,12-09 随纯行情线到60%,12-16 到70%):'
-            f'备注 24h 读数 {vals or "未写"} 不达 ±{VOL_EXEMPT_AMP:g}%——应按四查全空撤(缺诱因-未达线,成交额格记 ✗ 并注明幅度不足),'
-            f'或在备注写出 ≥{VOL_EXEMPT_AMP:g}% 的 24h 实测读数')
-
+# 12-19 周报 W51 用户定:vol_only_exempt(meme 豁免②只剩成交额须配 24h 幅度)与豁免①幅度格重合,零拦截+影子 0 命中,删检查
 
 def meme_rc(rc, note):
     """10-19 复盘(13335 TRUMP):备注写了四查全空,却记成「缺价格腿」;gates A闸 meme 行四查全空的规范撤因是「缺诱因-未达线」。"""
@@ -1342,6 +1373,22 @@ def us_ticker_missing(domain, title, kws, note=''):
         return None
     return (f'美股主体只写 ticker(Q8):关键词有 {"/".join(tk)},标题里却没有代码——主体改写成 {tk[0]};'
             f'诱因里的第三方用通行中文名或描述。确非美股主体在 --note 写「非美股主体:<理由>」')
+
+
+_MKT = (('KR', re.compile(r'KOSPI|KOSDAQ|\.KS\b|\.KQ\b|韩股|韩国|三星|海力士')), ('JP', re.compile(r'日经|\.T\b|东证|日股|日本')),
+        ('TW', re.compile(r'台股|台积电|\.TW\b|台湾')), ('AU', re.compile(r'\.AX\b|澳股|澳交所')),
+        ('HK', re.compile(r'恒生|恒指|港股|\.HK\b')), ('CN', re.compile(r'A股|沪指|深成|\.SS\b|\.SZ\b|\.SH\b')))
+
+
+def _mkt(t):
+    """12-19 周报 W51:纯行情并题按市场分——美股/韩/日/台/澳/港/A股/欧股各算各的;判不出的归 other。"""
+    if _is_us_equity(t):
+        return 'US'
+    hay = f"{(t or {}).get('title') or ''} {(t or {}).get('keywords') or ''}"
+    for k, rx in _MKT:
+        if rx.search(hay):
+            return k
+    return 'EU' if EU.search(hay) else 'other'
 
 
 def _is_us_equity(t):
@@ -1590,8 +1637,8 @@ def close_quote_stale(title, note, kws, now=None):
 
 # 11-07 周报通读:单字「指」把「业绩指引/指控/指出」也当成指数词放行,5% 门槛形同虚设——只认完整指数名
 # 11-12 复盘:5% 门槛是给单名个股定的;大宗/宏观资产(金价、原油、美元、美债)两次被它拦、都靠「低于5%仍建」放行(10000003523、10000003781),改为不进此闸
-TF_MACRO = re.compile(r'金价|黄金|白银|银价|原油|布油|美油|油价|WTI|天然气|铜价|美元指数|美债|收益率|汇率|GC=F|CL=F|BZ=F|SI=F|XAU')
-TF_INDEX = re.compile(r'指数|成指|台指|国指|科指|ETF|KOSPI|日经|标普|纳指|道指|恒指|恒生|沪深|上证|深证|创业板|科创|费半|SPY|QQQ|SOXX|DIA|股集体|板块|概念股|类股')
+TF_MACRO = re.compile(r'金价|黄金|白银|银价|原油|布油|美油|油价|WTI|天然气|铜价|美元指数|美债|收益率|汇率|GC=F|CL=F|BZ=F|SI=F|XAU|英镑|欧元|日元|韩元|人民币|瑞郎|澳元|加元|美元兑')   # 12-19 W51:外汇币种名(英镑题曾被误中)
+TF_INDEX = re.compile(r'指数|成指|台指|国指|科指|ETF|KOSPI|日经|标普|纳指|道指|恒指|恒生|沪深|上证|深证|创业板|科创|费半|SPY|QQQ|SOXX|DIA|股集体|板块|概念|类股|股齐涨|股齐跌|余股')   # 12-19 W51:「机器人概念十余股涨停」曾被误中
 
 
 ASIA_SFX = re.compile(r'\.(T|KS|KQ|HK|TW|SS|SZ)$', re.I)
@@ -1686,7 +1733,10 @@ def macro_expect(title, note):
 
 
 AUTH_FLOOR = 3.0
-AUTH_RE = re.compile(r'权威事件[:：]\s*(指数纳入|指数剔除|指数调整|并购|收购|监管裁决|FDA|法院判决|反垄断|CEO任免|CEO\s*任免)\s*[+＋,，/]\s*\S{2,}')
+# 12-19 周报 W51:原式要求类别词后紧跟 +/,,gates 正文写的「监管正式裁决(FDA…)+…」从没匹配上(10000004446)——
+#   类别词允许带「正式」、后面可先接括号说明,再接 +/,/ 与一手源
+AUTH_RE = re.compile(r'权威事件[:：]\s*(?:监管)?(?:正式)?(指数纳入|指数剔除|指数调整|并购|收购|监管裁决|裁决|FDA|法院判决|反垄断|CEO任免|CEO\s*任免)'
+                     r'\s*(?:[(（][^)）]{0,40}[)）])?\s*[+＋,，/]\s*\S{2,}')
 
 
 def tradfi_floor(domain, title, note, kws=None):
@@ -1778,6 +1828,10 @@ def cull_title_drift(t, note, b0_path=None):
     seen = next((x.get('title') for x in tops if str(x.get('id')) == str(t.get('id'))), None)
     cur = t.get('title') or ''
     if not seen or not cur or seen == cur:
+        return None
+    # 12-19 周报 W51:本周 8 次拦截里 7 次只是数字刷新(7.8%→7.9%),标的/诱因没变——抹掉数字再比,只拦真改写
+    _nd = lambda x: re.sub(r'[0-9.]+', '#', x)
+    if _nd(seen) == _nd(cur):
         return None
     return (f'撤前标题已被系统改写:B0 里「{seen}」→ 现在「{cur}」——撤因码按现标题重判(10000004233/4262 按旧标题贴码),'
             f'确认后在 --note 写「按现标题判:<一句>」')
@@ -2121,7 +2175,7 @@ def _main():
     p.add_argument('--force-system-edit', action='store_true')
     p.add_argument('--lang')
     p.add_argument('--dry', action='store_true')
-    p.add_argument('--tier', help='v3.7.30 人工指定排序权重档 A/B/C/D(仅 create);须带 --tier-why')
+    p.add_argument('--tier', help='v3.7.30 人工指定排序权重档 A/B/C/D(仅 create);可带 --tier-why 写理由')
     p.add_argument('--tier-why')
     p.add_argument('--desc', help='11-21 用户定实测:建题时写描述(≤1023 字,console 只在建题时收);默认不传')
     a = p.parse_args()

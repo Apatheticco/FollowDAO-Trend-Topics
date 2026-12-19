@@ -585,9 +585,14 @@ def prune(days=30, errs=None, fixes=None, now=None):
                 wv[r[1]] += 1
     span = _span(hits)
     if span >= days:
-        z = sorted(n for n in inv if not blk[n] and not wv[n])
+        # 12-19 周报 W51:原来只数拦/豁免,不排除亲定名单、不按各检查首次在册计天(本周 24 项里 3 项亲定、4 项才上线 1–3 天)
+        #   ——改为与影子退役同口径:zero_hit_checks(各检查自己满 days 天、影子命中也算命中)再去掉亲定名单
+        zz = zero_hit_checks(days, now) or []
+        pin = user_pinned()
+        z = [n for n in zz if n not in pin]
         if z:
-            out.append(f'- ① 零拦截检查 {len(z)}/{len(inv)}:{"、".join(z)}')
+            out.append(f'- ① 零拦截检查 {len(z)}/{len(inv)}:{"、".join(z)}'
+                       + (f'(另 {len(zz) - len(z)} 项是你亲定的门槛,不列)' if len(zz) > len(z) else ''))
     else:
         L.append(f'- ① 检查计数第 {span:.0f} 天,满 {days} 天(约 {_due(span)})起列零拦截;在册 {len(inv)} 个')
     usage = _tsv(_p('GATE_USAGE', 'gate-usage.tsv'))

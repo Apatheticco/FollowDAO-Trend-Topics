@@ -6,7 +6,7 @@
 server 降级梯:先 followin;配额耗尽或取数失败再换 followdao-test(两边配额池独立);两个都失败才退出码 2。
 
 用法: tw-dump.py <list_id> [--pages 4] [--n 15] [--since <ms>]
-  --since 只留晚于该毫秒时间戳的推(刷新传 last-refresh 末行;首扫不传)
+  --since 只留晚于该毫秒时间戳的推(刷新传 last-full-refresh 末行(12-05 起);首扫不传)
 输出:每条一行 [MM/DD HH:MM] @author | 👍likes 🔁rt 💬reply | 正文前130字(北京时间,按时间倒序),
       末行原样附服务端截断警告,最后一行 TWDUMP: list=… 取到=N 输出=N server=…
 注入(回归): TW_FAKE=<json 文件>,内容为若干页 results/meta 的列表,不联网。

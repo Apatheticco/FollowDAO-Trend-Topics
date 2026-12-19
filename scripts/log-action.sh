@@ -152,6 +152,10 @@ if [ "$ACT" = note ]; then
     _NP="$RC"; [ "$_NP" = 系统题放行 ] && _NP=系统建放行
     case "$NOTE" in "$_NP|"*) ;; *) NOTE="$_NP|$NOTE";; esac
     echo "ℹ️ note rc「$RC」→ 记「留档」,备注首段「$_NP」(retro1129)"; RC=留档;;
+  # 12-19 周报 W51:本周 rc非枚举 7 次里 5 次是 note 写简称「自审/自审七查/自纠」——同 retro1129 换层,自动记「自审发现」
+  自审|自审七查|自纠)
+    case "$NOTE" in "$RC|"*) ;; *) NOTE="$RC|$NOTE";; esac
+    echo "ℹ️ note rc「$RC」→ 记「自审发现」,备注首段「$RC」(周报W51)"; RC=自审发现;;
   esac
 fi
 

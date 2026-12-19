@@ -1,56 +1,56 @@
 {
-  "_doc": "超大盘股名单(11-09 用户定):市值前10的个股,有实在直接诱因时单名门槛 3%(其余单名 5%)。topic.tradfi_floor 读本文件;as_of 超 14 天 topic.py 提示复核,周六周报时按实测市值刷新。",
-  "as_of": "2026-12-15",
-  "source": "12-15 样本外复核(用户定现在改):长桥 calc_indexes 总市值;其余名次沿用 12-12 周报刷新",
-  "cut": "市值前10(12-15 长桥):AAPL、MSFT、GOOGL、NVDA、AMZN、SPCX、META 1.68万亿、TSM 1.68、AVGO 1.66、ANT 1.63(第10,新进);TSLA 1.43万亿掉到第11、移入 bigcap.json(5% 档)。ANT 别名只收「Anthropic PBC/Anthropic涨跌收盘」——题里把 Anthropic 当合作方(如 MAQ 获 Anthropic 租约)不算命中",
-  "floor_pct": 3,
-  "names": {
-    "AAPL": [
-      "苹果",
-      "Apple"
-    ],
-    "NVDA": [
-      "英伟达",
-      "NVIDIA",
-      "Nvidia",
-      "黄仁勋"
-    ],
-    "MSFT": [
-      "微软",
-      "Microsoft"
-    ],
-    "GOOGL": [
-      "GOOG",
-      "谷歌",
-      "Alphabet",
-      "Google"
-    ],
-    "AMZN": [
-      "亚马逊",
-      "Amazon"
-    ],
-    "TSM": [
-      "台积电",
-      "TSMC",
-      "2330.TW"
-    ],
-    "SPCX": [
-      "SpaceX",
-      "太空探索技术"
-    ],
-    "META": [
-      "Meta Platforms"
-    ],
-    "AVGO": [
-      "博通",
-      "Broadcom"
-    ],
-    "ANT": [
-      "Anthropic PBC",
-      "Anthropic涨",
-      "Anthropic跌",
-      "Anthropic收",
-      "Anthropic盘"
-    ]
-  }
+ "_doc": "超大盘股名单(11-09 用户定):市值前10的个股,有实在直接诱因时单名门槛 3%(bigcap.json ≥2000 亿美元 5%,其余单名 8%;12-09 用户定三档)。topic.tradfi_floor 读本文件;as_of 超 14 天 topic.py 提示复核,周六周报时按实测市值刷新,同批刷新 weights.json core_us。",
+ "as_of": "2026-12-19",
+ "source": "12-19 周报备料:长桥 calc_indexes 总市值(周五 12-18 收盘)",
+ "cut": "市值前10(12-19 长桥,十亿美元):AAPL 4908、GOOGL 3472、NVDA 3403、MSFT 3357、AMZN 2858、SPCX 2091、ANT 2049、AVGO 1866、TSM 1841、META 1821;第11 TSLA 1553(仍在 bigcap)。名单成员不变,只名次变。ANT 别名只收「Anthropic PBC/Anthropic涨跌收盘」——题里把 Anthropic 当合作方不算命中",
+ "floor_pct": 3,
+ "names": {
+  "AAPL": [
+   "苹果",
+   "Apple"
+  ],
+  "NVDA": [
+   "英伟达",
+   "NVIDIA",
+   "Nvidia",
+   "黄仁勋"
+  ],
+  "MSFT": [
+   "微软",
+   "Microsoft"
+  ],
+  "GOOGL": [
+   "GOOG",
+   "谷歌",
+   "Alphabet",
+   "Google"
+  ],
+  "AMZN": [
+   "亚马逊",
+   "Amazon"
+  ],
+  "TSM": [
+   "台积电",
+   "TSMC",
+   "2330.TW"
+  ],
+  "SPCX": [
+   "SpaceX",
+   "太空探索技术"
+  ],
+  "META": [
+   "Meta Platforms"
+  ],
+  "AVGO": [
+   "博通",
+   "Broadcom"
+  ],
+  "ANT": [
+   "Anthropic PBC",
+   "Anthropic涨",
+   "Anthropic跌",
+   "Anthropic收",
+   "Anthropic盘"
+  ]
+ }
 }
