@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -770,6 +770,62 @@ def dup_recent_create(title, note=''):
 PURE_GROUP = re.compile(r'齐涨|齐跌|集体|普涨|普跌|板块|概念股|类股|股续涨|股续跌|股走高|股走低|股大涨|股大跌|股领涨|股领跌')
 
 
+EXTREME_WORD = re.compile(r'新高|新低|纪录|历史高|历史低')
+
+
+def _yahoo_hlc(sym):
+    """Yahoo 日线一年 [(high, low, close), ...] 旧→新。注入(回归):PURE_EXTREME_BARS=<json {sym:[[h,l,c],...]}>"""
+    inj = os.environ.get('PURE_EXTREME_BARS')
+    if inj:
+        return [tuple(b) for b in json.loads(inj).get(sym, [])]
+    import pct
+    q = pct._curl(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1y&interval=1d')['chart']['result'][0]['indicators']['quote'][0]
+    return [(h, l, c) for h, l, c in zip(q['high'], q['low'], q['close']) if None not in (h, l, c)]
+
+
+def pure_single_extreme(domain, rc, title, kws, note='', bars_of=None):
+    """12-19 用户定(看板 #1「ANT收涨13%」:单名、没写原因、当天没有同向题可并):实在没法合并的单名纯行情题,
+    看价格是不是近期新高——是就写进标题(ANT 11-19 上市,12-18 收 155.07 是上市以来新高)。
+    口径:今天这根日线的最高(涨)/最低(跌)越过此前 60 个交易日的极值即算;再越过一年 → 一年新高;上市不满一年且越过全部 → 上市以来新高。
+    标题已写新高/新低、或 --note 写「新高已核:<理由>」放行;盘前/盘后/夜盘不查;取数失败只提示不拦。返回 (级别, 文字) 或 None。"""
+    if (domain or '') != 'tradfi' or rc != '纯行情-A定则' or re.search(r'新[高低]已核', note or ''):
+        return None
+    t = title or ''
+    if EXTREME_WORD.search(t) or re.search(r'盘前|盘后|夜盘', t):
+        return None
+    if PURE_GROUP.search(t) or TF_INDEX.search(t) or TF_MACRO.search(t) or US_NON_EQ.search(t):
+        return None
+    if len(re.findall(r'(?:涨|跌)\d+(?:\.\d+)?%', t)) != 1:
+        return None
+    me = _dir(t)
+    if not me:
+        return None
+    ks = kws if isinstance(kws, list) else [k.strip() for k in (kws or '').split(',')]
+    sym = next((k for k in ks if re.fullmatch(r'[A-Z]{1,5}(?:\.[A-Z]{1,2})?', k or '')), None) \
+        or next(iter(re.findall(r'(?<![A-Za-z])([A-Z]{1,5})(?![A-Za-z])', t)), None)   # 关键词只写公司名(10000004445 ANT 只挂 Anthropic)
+    if not sym:
+        return None
+    try:
+        bars = (bars_of or _yahoo_hlc)(sym)
+    except Exception as e:
+        return ('WARN', f'{sym} 日线没取到({type(e).__name__}),近期新高/新低没核——手动看一眼长桥日线')
+    if len(bars) < 21:
+        return None
+    last, prior = bars[-1], bars[:-1]
+    k, word = (0, '新高') if me > 0 else (1, '新低')
+    beats = (lambda xs: last[0] > max(b[0] for b in xs)) if me > 0 else (lambda xs: last[1] < min(b[1] for b in xs))
+    if not beats(prior[-60:]):
+        return None
+    if len(prior) >= 240 and beats(prior):
+        lab = '一年' + word
+    elif len(prior) < 240 and beats(prior):
+        lab = '上市以来' + word
+    else:
+        lab = '三个月' + word
+    return ('FAIL', f'{sym} 今天{"最高" if me > 0 else "最低"} {last[k]:g} 创{lab}——没法并题的单名纯行情题,标题补上「创{lab}」'
+                    f'(12-19 用户定:只有涨跌幅、实在没法合并的,看是不是近期新高);确属不该写,--note 写「新高已核:<理由>」')
+
+
 def pure_single_merge(domain, rc, title, kws, note='', now=None, b0_path=None, act_path=None):
     """12-18 用户定(看板同时挂着「AMD收涨12%」「CBRS收涨11%」「Astera Labs收涨15%」三道同场同向、没有原因的芯片单名题,
     「这种只有涨幅、没有归因的,能不能合并」,选「脚本拦下、逼合并」):tradfi 纯行情单名题建题时,同一交易日(美股按美东交易日,
@@ -892,6 +948,11 @@ def cmd_create(a, c):
     _ps = pure_single_merge(a.domain, a.rc, a.title, a.keywords, note_of(a))
     if _ps:
         block(_ps, 'create', '-', a.rc, check='pure_single_merge')
+    _px = pure_single_extreme(a.domain, a.rc, a.title, a.keywords, note_of(a))
+    if _px and _px[0] == 'WARN':
+        print(f'  WARN 近期新高: {_px[1]}')
+    elif _px:
+        block(_px[1], 'create', '-', a.rc, check='pure_single_extreme')
     _tf = tradfi_floor(a.domain, a.title, note_of(a), a.keywords)
     if _tf:
         block(_tf, 'create', '-', a.rc, check='tradfi_floor')

@@ -3444,6 +3444,34 @@ r=[bool(f('tradfi','有诱因-多源',T,n,now)), bool(f('tradfi','有诱因-多�
    f('tradfi','有诱因-多源','X，NVDA收跌6%',n+';板块对照:费半 +2%',now) is None]
 print(all(r), r)")
 n=$((n+1)); case "$_of" in True*) ;; *) echo "❌ oldfactor1219[旧因子+随板块]: 应全 True,得 $_of"; fail=$((fail+1));; esac
+# ── extreme1219(12-19 用户定,看板 #1「ANT收涨13%」):没法并题的单名纯行情题,创近期新高/新低须写进标题 ──
+_px=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,sys,io,contextlib
+sys.path.insert(0,'.')
+with contextlib.redirect_stdout(io.StringIO()):
+  s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+f=t.pure_single_extreme; R='纯行情-A定则'
+ipo=lambda s:[(90+i,80+i,85+i) for i in range(20)]+[(156,140,155)]          # 上市 21 天,今天越过全部
+yr=lambda s:[(10,9,9.5)]*259+[(13.62,12,13.5)]                                 # 一年 260 根,今天越过全部
+q3=lambda s:[(20,9,9.5)]*200+[(10,9,9.5)]*60+[(11,9,10.8)]                     # 只越过近 60 根
+no=lambda s:[(20,9,9.5)]*60+[(15,9,10.8)]                                      # 没越过
+lo=lambda s:[(10,5,9.5)]*200+[(10,9,9.5)]*60+[(9,7,7.2)]                       # 跌且只创三个月新低
+def bad(s): raise OSError('x')
+g=lambda T,k,b,n='',d='tradfi',r=R: f(d,r,T,k,n,bars_of=b)
+r=['上市以来新高' in (g('ANT收涨13%',['ANT','Anthropic'],ipo) or ('',''))[1],
+   '一年新高' in (g('BB收涨9%',['BB'],yr) or ('',''))[1],
+   '三个月新高' in (g('X收涨12%',['XYZ'],q3) or ('',''))[1],
+   g('X收涨12%',['XYZ'],no) is None,
+   '三个月新低' in (g('X收跌24%',['XYZ'],lo) or ('',''))[1],
+   g('ANT收涨13%，创上市以来新高',['ANT'],ipo) is None,
+   g('ANT收涨13%',['ANT'],ipo,'新高已核:当日先创新高后回落') is None,
+   g('ANT盘前涨13%',['ANT'],ipo) is None,
+   g('ANT收涨13%',['ANT'],ipo,r='有诱因-多源') is None,
+   g('存储股齐涨，SNDK涨9%、MU涨6%',['SNDK','MU'],ipo) is None,
+   g('ANT收涨13%',['ANT'],bad)[0]=='WARN',
+   '上市以来新高' in (g('ANT收涨13%',['Anthropic'],ipo) or ('',''))[1]]   # 关键词只写公司名,代码从标题取
+print(all(r), r)")
+n=$((n+1)); case "$_px" in True*) ;; *) echo "❌ extreme1219[单名纯行情写近期新高]: 应全 True,得 $_px"; fail=$((fail+1));; esac
 # ── retro1201b(用户「拆吧」):下游错标按原因拆细类;撞名表前缀学习放到 2 字母(HPE→HP) ──
 _DS2=$(mktemp -d)
 printf '%s\n' $'1795000000000\tCHAINFLIP\tFLP\t手工\t1\t' $'1795000000001\t比特币矿企\tBTC\t手工\t2\t' > "$_DS2/clash.tsv"

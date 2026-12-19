@@ -10,3 +10,4 @@ lint:疑问句	疑问句/悬念标题拦截(v2.9.68;12-19 周报 W51 用户定�
 keywords_count	keywords≤5 接口约束(12-19 周报 W51 用户定恢复并列入)
 token_word_clash	tradfi 关键词撞同名代币(10-28;12-19 周报 W51 用户定恢复并列入:BB/ANT 同名代币风险仍在)
 old_factor_sector	旧因子+随板块拦截(12-19 用户定,盲审 W51 第 9 题 NVDA 归因点名)
+pure_single_extreme	单名纯行情没法并题时标题写近期新高(12-19 用户定,ANT 上市以来新高)
