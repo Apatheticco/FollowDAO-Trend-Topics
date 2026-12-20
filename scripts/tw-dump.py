@@ -45,7 +45,7 @@ def pages_live(list_id, max_pages, server):
             nf._cfg = orig
     cursor = None
     for _ in range(max_pages):
-        args = {"action": "list_timeline", "list_id": list_id, "limit": 20}
+        args = {"action": "list_tweets", "list_id": list_id, "limit": 20}
         if cursor:
             args["cursor"] = cursor
         r = s.call('twitter', args)
@@ -68,10 +68,10 @@ def collect(pages, since_ms):
             if w.get('message'):
                 warns.append(w['message'])
         oldest = None
-        for x in r['results']:
+        for x in r['results'] or []:   # 12-20:空列表上游返回 results=null
             got += 1
             try:
-                t = parse_time(x['createdAt'])
+                t = parse_time(x.get('createdAt') or x['created_at'])   # 12-20:上游换 TwtAPI,字段改 snake_case
             except Exception:
                 continue
             oldest = t if oldest is None or t < oldest else oldest
@@ -84,11 +84,12 @@ def collect(pages, since_ms):
 
 
 def fmt(t, x):
-    a = (x.get('author') or {}).get('userName', '?')
+    au = x.get('author') or {}
+    a = au.get('userName') or au.get('screen_name') or '?'
     txt = ' '.join((x.get('text') or '').split())[:130]
     return '[%s] @%s | 👍%s 🔁%s 💬%s | %s' % (
-        t.astimezone(BJ).strftime('%m/%d %H:%M'), a, x.get('likeCount', 0),
-        x.get('retweetCount', 0), x.get('replyCount', 0), txt)
+        t.astimezone(BJ).strftime('%m/%d %H:%M'), a, x.get('likeCount', x.get('favorite_count', 0)),
+        x.get('retweetCount', x.get('retweet_count', 0)), x.get('replyCount', x.get('reply_count', 0)), txt)
 
 
 def main(argv):

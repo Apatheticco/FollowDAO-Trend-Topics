@@ -534,6 +534,15 @@ o=$(TW_FAKE="$TWD/p.json" "$D/tw-dump.py" L1 --n 5)
   || { echo "❌ tw-dump: 应按北京时间倒序输出 3 条并带截断警告"; fail=$((fail+1)); }
 o=$(TW_FAKE="$TWD/p.json" "$D/tw-dump.py" L1 --since 1795050000000)
 { echo "$o" | grep -q '@aa' && ! echo "$o" | grep -q '@bb'; } || { echo "❌ tw-dump: --since 应滤掉早于时间戳的推"; fail=$((fail+1)); }
+# 12-20:上游换 TwtAPI——字段 snake_case(created_at/screen_name/favorite_count),空列表 results=null 不崩
+n=$((n+1))
+cat > "$TWD/q.json" <<'TWJ'
+[{"results":[{"author":{"screen_name":"dd"},"created_at":"Sun Dec 20 11:07:46 +0000 2026","favorite_count":7,"retweet_count":2,"reply_count":3,"text":"新格式"}],"meta":{}},
+ {"results":null,"meta":{}}]
+TWJ
+o=$(TW_FAKE="$TWD/q.json" "$D/tw-dump.py" L2 --n 5)
+{ echo "$o" | grep -q '12/20 19:07\] @dd | 👍7 🔁2 💬3 | 新格式' && echo "$o" | grep -q 'TWDUMP: list=L2 取到=1 输出=1'; } \
+  || { echo "❌ tw-dump[TwtAPI]: 新字段应解析、results=null 不崩,得 $o"; fail=$((fail+1)); }
 # v3.7.20(11-02):event.sh defer——未到时点延后:状态仍待办(不带 --since 照列),due --since <run_ts> 扣出并报 DEFERRED
 n=$((n+1)); EVD=$(mktemp -d); td=$(date +%F)
 for k in 事件甲 事件乙; do EV_DIR="$EVD" "$D/event.sh" add "$td" review "$k" 23:00 - 测试 >/dev/null; done
@@ -3387,6 +3396,23 @@ d=c.covered('AMD',set(),[old],[],11.6,10)[0]
 e=c.covered('AMD',set(),[pre],[],11.6,10,session_day=sess)[0]
 print(sess, c.topic_us_day(old), a, b[0], b[1], d, e)")
 n=$((n+1)); [ "$_sd" = "2026-12-17 2026-12-16 None 有题 433 有题 有题" ] || { echo "❌ retro1218[个股行跨交易日]: 应 2026-12-17 2026-12-16 None 有题 433 有题 有题(前日题不算/当日题算/无交易日信息照旧/当日盘前题算),得 $_sd"; fail=$((fail+1)); }
+
+# ── retro1219n(12-19 16:00 自审):美股个股行的弃建备注也只认本次行情所在交易日及之后写的(BTDR 12-18 +12% 被 12-17 弃建盖住) ──
+_nd=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,datetime as dt
+s=u.spec_from_file_location('c','coverage.py');c=u.module_from_spec(s);s.loader.exec_module(c)
+from zoneinfo import ZoneInfo
+ts=lambda *a:int(dt.datetime(*a,tzinfo=ZoneInfo('America/New_York')).timestamp()*1000)
+sess=c._et_date(ts(2026,12,18,16,0)/1000)
+old='弃建|BTDR|回落线内+10.3→<10%,板块已由加密矿企股题承接|2026-12-17'
+new='弃建|BTDR|收涨12.1%无诱因,小盘|2026-12-18'
+c.NOTE_TS.update({old:ts(2026,12,17,13,47),new:ts(2026,12,19,3,0)})
+a=c.covered('BTDR',set(),[],[old],12.1,10,session_day=sess)[0]
+b=c.covered('BTDR',set(),[],[old,new],12.1,10,session_day=sess)[0]
+d=c.covered('BTDR',set(),[],[old],12.1,10)[0]
+e=c.covered('BTDR',set(),[],['弃建|BTDR|+11%无诱因'],12.1,10,session_day=sess)[0]
+print(a,b,d,e)")
+n=$((n+1)); [ "$_nd" = "None 弃建 弃建 弃建" ] || { echo "❌ retro1219n[弃建跨交易日]: 应 None 弃建 弃建 弃建(前日弃建不算/当日弃建算/无交易日信息照旧/查不到写入时刻照旧),得 $_nd"; fail=$((fail+1)); }
 
 # ── weekly1219(12-19 周报 W51 有人在场,用户批):权威事件匹配/TSLA 核心池/门槛漏词/撤题比对抹数字/bn:/并题分市场 ──
 _w51=$(cd "$D" && python3 -W ignore -c "

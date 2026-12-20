@@ -29,6 +29,7 @@ CORP = re.compile(r'\b(inc|corp|corporation|ltd|limited|holdings|co|plc|class a|
 BLIND = []
 MBLIND = []   # retro1213: 大宗关口两源不一致/日线取数失败,与币侧半盲分开报(原混在 BLIND 里打印「币侧未对账」误导重跑)
 REJECT_WHY = {}   # retro1123:弃建被读数闸拒收时的原因,报漏时带出
+NOTE_TS = {}      # 12-19:弃建备注原文 → 台账写入时刻(ms),美股个股行据此判它属于哪个交易日
 # 10-30 retro:费半ETF -7.4%、纳指 -3% 无题无弃建,复审员才抓到——个股池按 |x|≥10% 对账,指数级大跌永远进不了线。
 # 这是对账线(过线=要么建、要么写弃建理由),不是建题线;建题仍按 gates 双要素/诱因质量判
 IDX = {'QQQ': (2.5, {'纳指', '纳斯达克', 'nasdaq'}), 'SPY': (2.0, {'标普', 's&p'}), 'DIA': (2.0, {'道指', '道琼斯', 'dow'}), 'SOXX': (5.0, {'费半', '费城半导体', 'soxx'}),
@@ -671,6 +672,10 @@ def covered(sym, names, live, notes, pct=None, line=None, cnotes=None, idx=False
     for n in notes:
         low = n.lower()
         if any(re.search(r'弃建[|｜]' + re.escape(k) + r'(?![a-z0-9])', low) for k in keys):   # 11-05:P 被『弃建|PWR』前缀盖住
+            # 12-19 16:00 自审:BTDR 12-18 收涨 12% 被 12-17 写的『弃建|BTDR|回落线内+10.3→<10%』盖住,07:00 报已处置、漏到下午。
+            # 同 retro1218 的题面规则:美股个股行只认本次行情所在交易日及之后写的弃建
+            if session_day is not None and n in NOTE_TS and _et_date(NOTE_TS[n] / 1000, 4) < session_day:
+                continue
             # 10-23 复盘:AKE 当日 +40% 被匹配到 10-22『弃建|AKE|…-30.63%…』,漏建被盖住——弃建记录也比方向
             if pct is not None and _note_dir(n) * pct < 0:
                 continue
@@ -718,6 +723,9 @@ def main():
     live_s = [t for t in tp if t.get('status') == 0 and age_h(t) <= sh]
     cut_s = int((time.time() - sh * 3600) * 1000)
     notes_s = [r[4] for r in ledger.rows() if r[0] >= cut_s and r[1] == 'note' and '弃建' in r[4]]
+    for r in ledger.rows():
+        if r[0] >= cut_s and r[1] == 'note' and '弃建' in r[4]:
+            NOTE_TS[r[4]] = max(NOTE_TS.get(r[4], 0), r[0])
     rows = []
     u = universe(tp, hours)
     _yh = [s for s in yh_movers() if s not in u]
