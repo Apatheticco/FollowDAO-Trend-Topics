@@ -159,6 +159,24 @@ if [ "$ACT" = note ]; then
   esac
 fi
 
+# retro1220(自审发现·价格腿 修过 4 次仍重犯,换层到脚本):12-19 23:00 弃建写「EVAA:没有可交易合约」,
+#   次日实测币安永续 EVAAUSDT 存在(成交 1 亿美元)。弃建理由说「没有可交易合约/代币」时,先用 token_exist 查交易证据;
+#   查到交易所/注册表/像样 dex 池就拒写——要么取价补价格腿,要么换真实撤因。查不成(None)不拦。
+if [ "$ACT" = note ]; then
+  case "$NOTE" in 弃建\|*)
+    _AS=$(printf '%s' "$NOTE" | cut -d'|' -f2)
+    if printf '%s' "$NOTE" | grep -Eq '(没有|无)可交易(合约|代币|标的)?|(没有|无)(合约|永续)可交易|无币安/?OKX?合约|没有合约|无合约' \
+       && printf '%s' "$_AS" | grep -Eq '^\$?[A-Za-z0-9]{2,15}$'; then
+      _EX=$(python3 -c 'import sys;sys.path.insert(0,sys.argv[2]);import token_exist as t;v,w=t.explain(sys.argv[1]);print(("1" if v else "0")+"\t"+w)' "$_AS" "$(dirname "$0")" 2>/dev/null)
+      if [ "${_EX%%	*}" = 1 ]; then
+        echo "🚨 弃建理由写「没有可交易合约」,但 $_AS 有交易证据:${_EX#*	}"
+        echo "   先 pct.py bn ${_AS}USDT / okx.py t $_AS 取价补价格腿再判;确实不该建就换真实理由(未达线/无诱因/重复…)"
+        reject "弃建无合约不实:$_AS"
+      fi
+    fi;;
+  esac
+fi
+
 echo "$ACT_ENUM" | tr ' ' '\n' | grep -qx "$ACT" || {
   echo "🚨 action 不在枚举内: $ACT"; echo "   合法值: $ACT_ENUM"
   echo "   (历史上 action 列长出过 203 种自造标签,导致归因无法聚合——这道闸就是防这个)"; reject "action非枚举:$ACT $ID"; }

@@ -2164,6 +2164,10 @@ n=$((n+1)); _o=$(ACTIONS="$(mktemp)" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log
 # retro1129:note rc 写成 系统建放行/系统题放行/弃建 → 自动记「留档」+备注首段,不再拒写
 _RA="$(mktemp)"; n=$((n+1)); ACTIONS="$_RA" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log-action.sh" note 99990129 系统题放行 'IBS被黑硬事件放行' >/dev/null 2>&1; awk -F'\t' '$2=="note" && $3=="99990129" && $4=="留档" && index($5,"系统建放行|IBS")==1' "$_RA" | grep -q . || { echo "❌ log-action(retro1129): note rc 系统题放行 应自动记 留档+备注首段 系统建放行|"; fail=$((fail+1)); }
 n=$((n+1)); ACTIONS="$_RA" SNAPSHOTS=/dev/null REJ="$(mktemp)" "$D/log-action.sh" note - 弃建 '弃建|THE|未达线|2026-11-29' >/dev/null 2>&1; awk -F'\t' '$2=="note" && $4=="留档" && $5=="弃建|THE|未达线|2026-11-29"' "$_RA" | grep -q . || { echo "❌ log-action(retro1129): note rc 弃建 且备注已带首段时不得重复拼接"; fail=$((fail+1)); }
+# retro1220:弃建写「没有可交易合约」但该币有交易证据 → 拒写;无证据的放行(12-19 EVAA 有币安永续却写无合约)
+_RX="$(mktemp)"; printf '{"ZZEVAA": true, "ZZNONE": false}' > "$_RX"
+n=$((n+1)); TOKEN_EXISTS_JSON="$_RX" ACTIONS="$(mktemp)" SNAPSHOTS=/dev/null REJ="$(mktemp)" CHECK_HITS=/dev/null "$D/log-action.sh" note - 留档 '弃建|ZZEVAA|被盗121万美元,没有可交易合约|2026-12-19' >/dev/null 2>&1 && { echo "❌ log-action(retro1220): 弃建称无可交易合约但有交易证据应拒写"; fail=$((fail+1)); }
+n=$((n+1)); TOKEN_EXISTS_JSON="$_RX" ACTIONS="$(mktemp)" SNAPSHOTS=/dev/null REJ="$(mktemp)" CHECK_HITS=/dev/null "$D/log-action.sh" note - 留档 '弃建|ZZNONE|没有可交易合约|2026-12-19' >/dev/null 2>&1 || { echo "❌ log-action(retro1220): 确无交易证据的弃建应放行"; fail=$((fail+1)); }
 
 # ── 10-27 复盘:报道前缀冒号题不判 KOL 观点 / 四查成交额格按题面判 ──────────────────────
 n=$((n+1)); python3 - <<'PYQ' || { echo "❌ lint(10-27 复盘): 报道前缀不判KOL观点;成交额格须题面主张"; fail=$((fail+1)); }
@@ -3414,6 +3418,13 @@ e=c.covered('BTDR',set(),[],['弃建|BTDR|+11%无诱因'],12.1,10,session_day=se
 print(a,b,d,e)")
 n=$((n+1)); [ "$_nd" = "None 弃建 弃建 弃建" ] || { echo "❌ retro1219n[弃建跨交易日]: 应 None 弃建 弃建 弃建(前日弃建不算/当日弃建算/无交易日信息照旧/查不到写入时刻照旧),得 $_nd"; fail=$((fail+1)); }
 
+# numcode1221(12-21 用户点名 10000004450):标题里的亚股数字代码 → FAIL 数字代码;公司名写法放行
+for _t in '台积电选址德州建设新芯片园区，2454.TW涨6.1%、2330.TW涨3.1%' '海力士000660.KS收跌11%' '尼得科6594.T跌停'; do
+  n=$((n+1)); python3 "$D/lint.py" title "$_t" tradfi 2>/dev/null | grep -q '^FAIL	数字代码' || { echo "❌ numcode1221: 「$_t」应判 FAIL 数字代码"; fail=$((fail+1)); }
+done
+for _t in '联发科涨5.9%、台积电涨3.3%' '标普500收涨1.2%' 'BTC涨5%报12345.6'; do
+  n=$((n+1)); python3 "$D/lint.py" title "$_t" tradfi 2>/dev/null | grep -q '数字代码' && { echo "❌ numcode1221: 「$_t」不应判数字代码"; fail=$((fail+1)); }
+done
 # ── weekly1219(12-19 周报 W51 有人在场,用户批):权威事件匹配/TSLA 核心池/门槛漏词/撤题比对抹数字/bn:/并题分市场 ──
 _w51=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,sys,io,contextlib

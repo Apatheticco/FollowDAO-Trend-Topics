@@ -49,6 +49,8 @@ CLOSEFIX = re.compile(r'收涨|收跌')
 TICKER   = re.compile(r'\b[A-Z]{2,5}\b')
 TICKERKW = re.compile(r'^[A-Z0-9.\-]{2,12}$')   # 关键词是否 ticker 型(纯 ASCII 大写/数字/点,如 HOOD、0700.HK、000660.KS)
 DOLLAR   = re.compile(r'\$[A-Za-z]')
+# 12-21 用户点名(10000004450「台积电选址德州…，2454.TW涨6.1%、2330.TW涨3.1%」):亚股数字代码读者看不懂,标题写公司中文名,代码只放关键词
+NUMCODE  = re.compile(r'(?<![0-9A-Za-z.])\d{4,6}\.(?:TWO|TW|KS|KQ|HK|SZ|SS|SH|T)(?![A-Za-z])')
 
 
 # v2.9.83 灌水形态机械分类(0.5 层五周居首的撤因前置成闸):只对无价格腿的题给出撤因建议,有 PCT 或 QUOTE 的一律不碰
@@ -241,6 +243,8 @@ def lint_title(t, domain='crypto'):
         out.append(('WARN','双要素-缺价格',f'标题没有价格腿(涨跌%/报X/持平);除监管/上架豁免与预告题外须实测补上——「没拉所以不写」不是理由','v3.5.4 gates 闸:双要素'))
     n=len(t)
     if n>30: out.append(('FAIL','标题长度',f'{n}字>30 硬上限(09-02用户点名后升FAIL),目标20-28;主语+动作+≤2数字锚,其余证据不进标题','v2.9.33/81b'))
+    m=NUMCODE.search(t)
+    if m: out.append(('FAIL','数字代码',f'「{m.group(0)}」读者看不懂:写公司中文名(联发科/台积电/海力士),代码只放关键词;系统题→撤(窗口内只撤不改)','12-21 用户点名'))
     if CORP.search(t): out.append(('FAIL','法人全名','带法人后缀的全称一律换 ticker(中文常用简称除外)','v2.9.43'))
     tk=collections.Counter(TICKER.findall(t)); d=[k for k,v in tk.items() if v>1]
     if d: out.append(('WARN','同标的重复',f'{",".join(d)} 在标题出现>1次,同一标的只出现一次','v2.9.43'))
