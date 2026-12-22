@@ -78,12 +78,11 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('方向不明确', 'price_only'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
     'succession_price_leg': lambda a: getattr(a, 'rc', '') == '承接更新',
-    'price_only': lambda a: getattr(a, 'rc', '') != '改数字-定稿' and bool(re.search(r'报\s*\d', getattr(a, 'title', None) or '')),
 }
 
 
@@ -930,9 +929,6 @@ def cmd_create(a, c):
     _dc = ds_clash(a.title, kw, note_of(a))
     if _dc:
         block(_dc, 'create', '-', a.rc, check='ds_clash')
-    _po = price_only(a.title, note_of(a))
-    if _po:
-        block(_po, 'create', '-', a.rc, check='price_only')
     _lv = lowvol(a.rc, a.domain, a.title, note_of(a))
     if _lv:
         block(_lv, 'create', '-', a.rc, check='lowvol')
@@ -1150,9 +1146,6 @@ def cmd_update(a, c, status=None, act='update'):
         _ie = intraday_extreme(new_title, note_of(a))
         if _ie:
             block(_ie, act, a.id, a.rc, check='intraday_extreme')
-        _po = None if a.rc == '改数字-定稿' else price_only(new_title, note_of(a))   # retro1121:定稿改数字误触发(13827/13857)
-        if _po:
-            block(_po, act, a.id, a.rc, check='price_only')
         _sr = style_rc(a.rc, t.get('title'), new_title, t.get('domain'), note_of(a))
         if _sr:
             block(_sr, act, a.id, a.rc, check='style_rc')
@@ -1599,17 +1592,7 @@ def opposite_live(t, topics, note):
     return None
 
 
-def price_only(title, note):
-    """v3.7.10(10-21 用户定):明确利好/利空公告要写涨跌和因果。标题只写「报X美元」不写涨跌,而备注里记着 24h 涨跌 ≥5%,
-    说明有价格动作被藏起来了——要么按 gates 归因三问①a 写涨跌,要么在备注写「方向不明确:<理由>」(产品更新/人事/商业模式调整/预告等)。"""
-    t, n = title or '', note or ''
-    if not re.search(r'报\s*\d', t) or re.search(r'\d+(?:\.\d+)?\s*%', t) or '方向不明确' in n:
-        return None
-    for m in re.finditer(r'24\s*(?:h|小时)\s*([+-]\d+(?:\.\d+)?)\s*%', n):
-        if abs(float(m.group(1))) >= 5:
-            return (f'标题只写现价,备注里 24h {m.group(1)}% ——明确利好/利空公告要写涨跌和因果(gates 归因三问①a:明确清单/同向/公告后/≥5%且超BTC 5pp);'
-                    f'不属明确清单的在 --note 写「方向不明确:<理由>」')
-    return None
+# 12-21 Q32(零拦截满30天+影子期14天0命中,到期按默认「删除」):price_only 检查已删
 
 
 CLOSE_MKT = [  # (识别正则, 收盘 UTC 时:分)——11-02 retro:A股长桥行情延迟约15分钟,14:5x 读到 06:36 UTC 盘中价被当收盘写入 3432

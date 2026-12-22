@@ -36,9 +36,9 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 - 详细：`gate.sh 开跑铁律`。
 
 ### §1 扫（单 turn 齐发；通道清单＝`channels.json`，`checklist.sh channels` 查）
-- **刷新**：B0 机审＋followin B1/B2（每批 ≤5 关键词，超了静默截断）＋`okx.py movers`/`oi`（直连，一次出涨跌两榜）＋A1 双栈（`tw-dump.py` 直连，W1 波就起）＋油/金/DXY＋TG＋W-HL，**一条消息全发**；各批无数据依赖，分波纯浪费。
+- **刷新**：B0 机审＋followin B1/B2（每批 ≤5 关键词，超了静默截断）＋`okx.py movers`（直连，一次出涨跌两榜）＋A1 双栈（`tw-dump.py` 直连，W1 波就起）＋油/金/DXY＋TG＋W-HL，**一条消息全发**；各批无数据依赖，分波纯浪费。
 - **轻扫**：只跑 channels.json 里 light=true 的通道（`checklist.sh start 轻扫` 自动挑：看板机审与审核、漏建对账、到期事件、`digest.py all` 新闻汇总、okx 涨跌榜、热点扫描等），一个 turn 齐发；建题时单独取价；§2–§5 与完整轮相同（有写就派复审员）。
-- **首扫**：W1 价格核心（＋B0＋A1＋油同波）→W2 事件/链上→W3 板块矩阵（长桥 `quote` 一次取 29 只；followin 6 批×5 为降级）＋econ 日历→W4 国债＋涨跌榜；每波塞满 5 槽；板块矩阵受美股时段闸（休市/盘前＝陈旧，跳过标注）。
+- **首扫**：W1 价格核心（＋B0＋A1＋油同波）→W2 事件/链上→W3 板块矩阵（长桥 `quote` 一次取 29 只；followin 6 批×5 为降级）＋econ 日历→W4 涨跌榜；每波塞满 5 槽；板块矩阵受美股时段闸（休市/盘前＝陈旧，跳过标注）。
 - 每通道跑完立即 `checklist.sh mark <通道> "✅(计数)/❌+兜底/⚠️半盲"`；✅无计数视同 ❌。故障分型表／降级梯／半盲铁律→`gate.sh 通道故障`；判死→`circuit.sh set`（判死前必试同族备用 server）。
 - **热点扫描**（v3.3.2，§1 第一条跑）：`~/.trend-scout/hot-scan.py all`——链上速通新池／CEX 资金费率极端／永续上新，**前置于机审⑦**；末行 `HOTSCAN: 候选=N` 填清单，候选≥1 先按 `gate.sh 大热点` 画实体图（脚本已给合约地址）再动任何一条题。
 - **B0 机审**：`~/.trend-scout/b0-audit.sh --fetch`（内部 `b0-fetch.py` 直连 console-mcp HTTP 端点拉近 3 天全状态（视野覆盖 >48h 的在线题）、自动翻页、写 `~/.trend-scout/b0-latest.json`；凭证运行时读 `~/.claude.json`）→ 按 b0-audit 段号 ⓪~⑦ 逐段处置：①待审积压（收尾必 0）②48h 窗口题 ③同标的聚簇（ticker 型；泛词只提示）④标题机械闸命中（长度折叠计数）⑤系统建 status=0 新题 ⑦热点候选（同实体族 ≤8h 系统建题 ≥3，亮灯先 `gate.sh 大热点`）。清单「B0机审」行填末行 `AUDIT:`；收尾 `log-snapshot.sh json ~/.trend-scout/b0-latest.json` 直灌快照，不再手打逐题行。B0 console 降为 b0-fetch 失败时的兜底（12-19 用户定；由来→LESSONS「gates 12-12 沉降」「gates 12-19 沉降」）。

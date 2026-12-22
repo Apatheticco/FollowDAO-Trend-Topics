@@ -459,10 +459,10 @@ b=A();b.rc='承接更新';b.title='X报5美元'
 c=A();c.rc='改数字-定稿';c.title='X报5美元'
 W=t.WAIVER_APPLIES
 print(bool(t.degraded_nocause('纯行情-A定则','crypto','news degraded 0条')), t.degraded_nocause('纯行情-A定则','crypto','degraded;复查:长桥 无'),
-      W['succession_price_leg'](a), W['succession_price_leg'](b), W['price_only'](c),
+      W['succession_price_leg'](a), W['succession_price_leg'](b), 'price_only' not in W,
       bool(t.split_hint('tradfi',['SNDK=88.55/755.16'])), t.split_hint('tradfi',['SNDK=79.24/94.395']), t.split_hint('crypto',['AKE=0.0048/0.0097']),
       bool(t.meme_rc('缺价格腿','四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗ x')))")
-n=$((n+1)); [ "$_r21" = "True None False True False True None None True" ] || { echo "❌ retro1121: crypto降级拦、豁免计数口径、拆股提示、成交额只记录 判定不对,得 $_r21"; fail=$((fail+1)); }
+n=$((n+1)); [ "$_r21" = "True None False True True True None None True" ] || { echo "❌ retro1121: crypto降级拦、豁免计数口径、拆股提示、成交额只记录 判定不对,得 $_r21"; fail=$((fail+1)); }
 # retro1121b:用户定 C——crypto 纯行情「24小时涨跌」题标题带成交额、建题带 desc;BTC/ETH 关口题与 tradfi 不受此限
 _r21b=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
@@ -1936,15 +1936,13 @@ _cv4=$(B0JSON="$_Q9/b0.json" COVERAGE_QUOTES="$_Q9/q.json" COVERAGE_BN="$_Q9/bn4
 n=$((n+1)); echo "$_cv4" | grep -q '半盲=币' && ! echo "$_cv4" | grep -q Traceback || { echo "❌ coverage(10-21): 币安限流返回字典应标半盲=币、不得崩: $(echo "$_cv4" | tail -2)"; fail=$((fail+1)); }
 rm -rf "$_Q9"
 
-# ── v3.7.10 用户定 10-21:明确利好/利空公告要写涨跌和因果 ──────────────
-n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(v3.7.10): 只写现价却藏着≥5%涨跌应拦,写了涨跌/标方向不明确/<5% 放行"; fail=$((fail+1)); }
+# ── 12-21 Q32:price_only 零拦截满 30 天+影子 14 天 0 命中,到期按默认删除 ──────────────
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ Q32: price_only 已删,topic/card/retro 不得再引用"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
-import topic as T
-assert T.price_only('PEARL列入Coinbase上币路线图，现报1.96美元','CoinGecko 1.96美元 24h+5.8%')        # 10-20 13387:路线图属明确利好,该写涨6%
-assert T.price_only('Arkham全量查询转企业专属，ARKM报0.128美元','ARKM币安永续0.1283 24h+10.3%')
-assert not T.price_only('Arkham全量查询转企业专属，ARKM报0.128美元','方向不明确:商业模式调整;24h+10.3%')
-assert not T.price_only('Coinbase将PEARL列入路线图，PEARL涨6%','24h +5.8%')
-assert not T.price_only('X上线测试网，X报1美元','24h +3.1%')
+import topic as T, card as C, retro as R
+assert not hasattr(T,'price_only') and 'price_only' not in T.WAIVER_APPLIES
+assert 'price_only' not in C.HIT_CHECKS and 'price_only' not in R.WAIVER_RC_OK
+assert "check='price_only'" not in open(os.path.expanduser('~/.trend-scout/topic.py')).read()
 EOF
 
 # ── v3.7.11 每晚复盘 10-21:重复撤因须有在线留存题 / 恢复跨日题须同向 ──────────────
@@ -3425,6 +3423,28 @@ done
 for _t in '联发科涨5.9%、台积电涨3.3%' '标普500收涨1.2%' 'BTC涨5%报12345.6'; do
   n=$((n+1)); python3 "$D/lint.py" title "$_t" tradfi 2>/dev/null | grep -q '数字代码' && { echo "❌ numcode1221: 「$_t」不应判数字代码"; fail=$((fail+1)); }
 done
+# cutchan1222(12-22 用户定「低产出通道可以砍掉」):鲸鱼/OI/国债三条退役,不得再进清单;经济日历与推特双栈有产出,不许顺手砍掉
+n=$((n+1)); python3 -c "
+import json;k={c['key'] for c in json.load(open('$D/channels.json'))['channels']}
+assert not k & {'Wave5鲸鱼','okx-OI','国债DGS'}, k
+assert {'econ日历','A1主栈','A1科技栈','okx涨榜','okx跌榜'} <= k, k" 2>/dev/null || { echo "❌ cutchan1222: 退役通道又进清单,或有产出的通道被砍"; fail=$((fail+1)); }
+# pendfilter1222(12-22 用户定「先上影子版」):判法、只记第一眼、只收币圈待审系统题、漏的算得出来、期满停记、不碰台账
+_PF=$(mktemp -d)
+for _c in 'RITUAL登陆Upbit，24小时涨1593%|看' 'TAC跨链桥被盗约497万美元|看' 'PONS重回0.12，反弹能否延续？|放弃' 'NEAR Intents 24小时交易量破5亿美元|放弃'; do
+  n=$((n+1)); [ "$(python3 "$D/pend-filter.py" judge "${_c%|*}" | cut -f1)" = "${_c##*|}" ] || { echo "❌ pendfilter1222: 「${_c%|*}」应判 ${_c##*|}"; fail=$((fail+1)); }
+done
+printf '%s' '{"topics":[{"id":20001,"domain":"crypto","status":2,"title":"甲币反弹能否延续"},{"id":20002,"domain":"crypto","status":1,"title":"乙币登陆Upbit"},{"id":20003,"domain":"crypto","status":0,"title":"丙币热度上升"},{"id":20004,"domain":"tradfi","status":2,"title":"丁股热度上升"},{"id":20005,"domain":"crypto","status":2,"title":"我建的题"},{"id":20006,"domain":"crypto","status":2,"title":"戊币热度上升"}]}' > "$_PF/a.json"
+printf '1797940000000\tcreate\t20005\tx\ty\tz\n' > "$_PF/act.tsv"
+export PEND_SHADOW="$_PF/s.tsv"
+ACTIONS="$_PF/act.tsv" PEND_NOW=1797940800000 python3 "$D/pend-filter.py" shadow "$_PF/a.json" >/dev/null
+sed 's/甲币反弹能否延续/甲币登陆Upbit/' "$_PF/a.json" > "$_PF/b.json"
+ACTIONS="$_PF/act.tsv" PEND_NOW=1797950800000 python3 "$D/pend-filter.py" shadow "$_PF/b.json" >/dev/null
+n=$((n+1)); [ "$(cut -f2,4 "$_PF/s.tsv" | tr '\t\n' ': ')" = "20001:放弃 20002:看 20006:放弃 " ] || { echo "❌ pendfilter1222: 影子记录不对(只收币圈待审系统题、只记第一眼)"; fail=$((fail+1)); }
+_PA=$(cksum < "$_PF/act.tsv"); ACTIONS="$_PF/act.tsv" PEND_NOW=1798473600000 python3 "$D/pend-filter.py" shadow "$_PF/a.json" | grep -q '影子期已满' && [ "$(wc -l < "$_PF/s.tsv" | tr -d ' ')" = 3 ] && [ "$_PA" = "$(cksum < "$_PF/act.tsv")" ]; _pr=$?
+n=$((n+1)); [ "$_pr" = 0 ] || { echo "❌ pendfilter1222: 期满应停记、且不碰台账"; fail=$((fail+1)); }
+printf '1797941000000\tupdate\t20001\tx\ty\tz\n1797941000000\tcull\t20006\tx\ty\tz\n1797942000000\tcreate\t20009\tx\t素材取自20006\tz\n' >> "$_PF/act.tsv"
+n=$((n+1)); ACTIONS="$_PF/act.tsv" B0JSON="$_PF/a.json" PEND_NOW=1798473600000 python3 "$D/pend-filter.py" report | grep -q 'PENDREPORT: 看=1 放弃=2 漏=1 .*待人看=1 查不到=0 结论=过' || { echo "❌ pendfilter1222: 结算不对(改好留下的要算漏,被新题引用的要列出)"; fail=$((fail+1)); }
+unset PEND_SHADOW; rm -rf "$_PF"
 # ── weekly1219(12-19 周报 W51 有人在场,用户批):权威事件匹配/TSLA 核心池/门槛漏词/撤题比对抹数字/bn:/并题分市场 ──
 _w51=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,sys,io,contextlib

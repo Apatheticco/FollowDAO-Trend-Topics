@@ -9,6 +9,8 @@ if [ "$1" = "--fetch" ]; then
   while [ $# -gt 0 ] && [ "$1" != "--since" ]; do DATES+=("$1"); shift; done
   python3 "$DIR/b0-fetch.py" "${DATES[@]}" --out "$DIR/b0-latest.json" || exit 1
   F="$DIR/b0-latest.json"
+  # 12-22 用户定:币圈待审题筛选影子版,只记不动;失败不影响本轮,12-29 00:00 起自动停记
+  python3 "$DIR/pend-filter.py" shadow "$F" >/dev/null 2>&1 || true
 else
   F="$1"; shift
 fi

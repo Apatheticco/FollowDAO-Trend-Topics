@@ -145,7 +145,7 @@ TRIAL_DAYS = 7
 #   (不含 工具拦截/漏建/下游错标——那些是工具层或对账层的事)。每条由我判成三类之一,写进 card-trial-judged.tsv:
 JUDGE_CLASSES = ('卡打了照犯', '该打没打', '管不到')
 JUDGE_PREFIX = ('自审发现', '纠错', '复审挑战')
-HIT_CHECKS = ('tradfi_floor', 'price_only', 'close_too_early', 'succession_price_leg', 'out_of_scope', 'cross_day_dup')
+HIT_CHECKS = ('tradfi_floor', 'close_too_early', 'succession_price_leg', 'out_of_scope', 'cross_day_dup')
 JUDGED = os.environ.get('CARD_JUDGED') or os.path.join(D, 'card-trial-judged.tsv')
 # 判定线(能管的＝卡打了照犯＋该打没打;基线逐条判得 3 条):≤1 通过 / 2~3 持平 / >3 失败;另两条底线:拦截不升、耗时中位涨幅 ≤10%
 PASS_MAX, FLAT_MAX, TIME_UP = 1, 3, 0.10

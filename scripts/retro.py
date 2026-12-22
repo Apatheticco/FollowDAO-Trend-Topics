@@ -548,8 +548,7 @@ def _gate_names():
 # 12-01 每晚复盘:topic.py 11-21 起只在检查真会触发时记「豁免」(WAIVER_APPLIES),但 check-hits.tsv 里 11-21 以前的旧行
 #   (预告题/状态修正建题时带「豁免价格腿」、改数字-定稿带「方向不明确」)仍被读成豁免,减法②报「succession_price_leg 靠豁免过 8 次」,
 #   实际按触发条件算只有 1 次。读时按同一口径过滤,与 topic.WAIVER_APPLIES 的 rc 条件一致。
-WAIVER_RC_OK = {'succession_price_leg': lambda rc: rc == '承接更新',
-                'price_only': lambda rc: rc != '改数字-定稿'}
+WAIVER_RC_OK = {'succession_price_leg': lambda rc: rc == '承接更新'}
 
 
 def prune(days=30, errs=None, fixes=None, now=None):

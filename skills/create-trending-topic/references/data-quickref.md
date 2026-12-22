@@ -37,7 +37,7 @@
 | 油 | `yahoo_price CL=F`（WTI）／`BZ=F`（Brent）；关口与 60 天新高低以 OKX 永续日线为主、Yahoo 交叉（`BZ=F` 换月串价，只 Yahoo 破的不计，v3.7.52） | followin `USO/BNO/OIL` ETF（追踪期货，标题须写「油价 ETF」） |
 | 美元 | followin `DXY` @tradfi | Yahoo `DX-Y.NYB`（fmp 限流时用）→ `DTWEXBGS`@macro／followin `DXUSD` |
 | 美股大盘 | 取价（建题/对账）＝长桥 `quote` SPY.US/QQQ.US/DIA.US（指数 .SPX.US/.DJI.US/.NDX.US；`gate.sh 时段` 铁律⓪） | followin `SPY/QQQ/DIA` @tradfi 是 channels.json「美元DXY+SPY/QQQ」扫描通道同批（`spx` 必失败，不再先调）；VIX 主调 followin 同批，fmp 限流时走 Yahoo `^VIX`，偶返空、无兜底记 ⚠️ |
-| 国债 | followin macro `DGS10/DGS2`（首扫） | yahoo `^TNX/^TYX` → FRED 直连 `curl https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10`（滞后 1–2 个交易日，只作收盘值，不写「盘中」） |
+| 国债 | 要写收益率时按需取 yahoo `^TNX/^TYX`（v3.7.64 起不是每轮通道） | followin macro `DGS10/DGS2` → FRED 直连 `curl https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10`（滞后 1–2 个交易日，只作收盘值，不写「盘中」） |
 | econ 日历 | metrics macro-calendar `date_from=今天 date_to=+5d`（首扫） | — |
 | 汇率 | 金十 `get_quote`／`get_kline`（1 分钟 K 线）；事件反应题写事件前后差 | Yahoo `=X` 只兜现价——前收不取 Yahoo 日线（会混进前一天走势，12-17 英镑题 10000004408） |
 | 美股期货 | Yahoo `ES=F/NQ=F/YM=F`（channels.json「美股期货+夜盘」；IDX 线同现货） | HL `xyz:XYZ100`／OKX `QQQ-USDT-SWAP`（标 ⚠️）；**换月周（季月 3/6/9/12 月交割前约一周）以现货指数核**——12-16 ES=F +2.1%/NQ=F +3.2% 是 12→3 月换月，现货 SPY +1.1% |
