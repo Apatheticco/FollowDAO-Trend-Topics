@@ -2382,17 +2382,24 @@ print(bool(t.sector_lead('板块聚合','民主党胜选概率走高，太阳能
 n=$((n+1)); [ "$_sl" = "True False False False False" ] || { echo "❌ topic.py(retro1103c): 板块聚合首句事件句应拦、板块/价格/指数首句与非板块rc放行,得 $_sl"; fail=$((fail+1)); }
 n=$((n+1)); grep -q '用 note <id> 留档' "$D/log-action.sh" || { echo "❌ log-action.sh(retro1103c): 纠错缺标题变更提示应指向 note 留档"; fail=$((fail+1)); }
 
-# retro1102b:收盘前写「收盘」拦(3432 A股盘中价当收盘);改数字-回落入枚举
-_ce=$(cd "$D" && python3 -W ignore -c "
-import importlib.util as u,calendar;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
-T=lambda *a:calendar.timegm(a)
-print(bool(t.close_too_early('央行研究稳市工具，沪深300报4013点','11-02收盘4013.02',['000300.SH'],T(2026,11,2,6,50,0))),
-      bool(t.close_too_early('央行研究稳市工具，沪深300报4017点','11-02收盘4016.92',['000300.SH'],T(2026,11,2,7,20,0))),
-      bool(t.close_too_early('苹果财报超预期，AAPL收涨3%','x',['AAPL'],T(2026,11,2,15,0,0))),
-      bool(t.close_too_early('苹果财报超预期，AAPL收涨3%','x',['AAPL'],T(2026,11,2,21,30,0))),
-      bool(t.close_too_early('铠侠利润指引低于预期，收跌16%','x',['285A.T'],T(2026,11,2,6,10,0))),
-      bool(t.close_too_early('苹果财报超预期，AAPL收涨3%','非当日收盘',['AAPL'],T(2026,11,2,15,0,0))))")
-n=$((n+1)); [ "$_ce" = "True False True False True False" ] || { echo "❌ topic.py(retro1102b): 收盘前写收盘应拦、收盘后/例外放行,得 $_ce"; fail=$((fail+1)); }
+# 12-22 Q34:close_too_early 影子期满按默认删除(14 天 4 次命中全是 12-07 台股定稿重试的误报)——锁定已删
+n=$((n+1)); python3 - <<'EOF2' || { echo "❌ Q34: close_too_early 已删,topic/card 不得再引用"; fail=$((fail+1)); }
+import importlib.util as u,os
+d=os.path.expanduser('~/.trend-scout')
+s=u.spec_from_file_location('t',d+'/topic.py');T=u.module_from_spec(s);s.loader.exec_module(T)
+s=u.spec_from_file_location('c',d+'/card.py');C=u.module_from_spec(s);s.loader.exec_module(C)
+assert not hasattr(T,'close_too_early') and not hasattr(T,'CLOSE_MKT') and 'close_too_early' not in C.HIT_CHECKS
+assert all(w[1]!='close_too_early' for w in T.WAIVERS) and hasattr(T,'close_quote_stale')
+EOF2
+# retro1222:反转错向撤题的盘中读数贴 2% 门槛(±0.5pp)须复测(10000004460 RIVN -2.29% 撤后回到 -1.48% 又恢复)
+_rv=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u;s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+print(bool(t.reversal_near_line('反转错向','标题收涨10%,长桥 RIVN 13.543/13.86=-2.29% 方向相反且≥2%')),
+      bool(t.reversal_near_line('反转错向','收涨10%,复测:-2.29%/-2.21%')),
+      bool(t.reversal_near_line('反转错向','收涨10%,盘中-4.5%')),
+      bool(t.reversal_near_line('缺价格腿','盘中-2.1%')))")
+n=$((n+1)); [ "$_rv" = "True False False False" ] || { echo "❌ topic.py(retro1222): 反转错向贴线读数未复测应拦、复测/远离线/非反转rc放行,得 $_rv"; fail=$((fail+1)); }
+n=$((n+1)); grep -q "('reversal_near_line'," "$D/topic.py" || { echo "❌ topic.py(retro1222): cmd_cull 未接 reversal_near_line"; fail=$((fail+1)); }
 n=$((n+1)); grep -q '改数字-回落' "$D/log-action.sh" || { echo "❌ log-action.sh(retro1102b): 枚举缺 改数字-回落"; fail=$((fail+1)); }
 # retro1202(用户 12-02 批):收盘后读到的延迟价不得写「收涨/收跌」——10000004165 沐曦 15:02 读到 14:47 时间戳的价
 _cq=$(cd "$D" && python3 -W ignore -c "

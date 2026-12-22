@@ -77,7 +77,7 @@ def shadowed():
 
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
-           ('非当日收盘', 'close_too_early'), ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
+           ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
            ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
 
 
@@ -974,9 +974,6 @@ def cmd_create(a, c):
     if _ae:
         block(_ae, 'create', '-', a.rc, check='asia_earn_time')
     if a.domain == 'tradfi':
-        _ce = close_too_early(a.title, note_of(a), kw)
-        if _ce:
-            block(_ce, 'create', '-', a.rc, check='close_too_early')
         _cq = close_quote_stale(a.title, note_of(a), kw)
         if _cq:
             block(_cq, 'create', '-', a.rc, check='close_quote_stale')
@@ -1132,9 +1129,6 @@ def cmd_update(a, c, status=None, act='update'):
             if _um:
                 block(_um, act, a.id, a.rc, check='uncovered_move')
         if t.get('domain') == 'tradfi':
-            _ce = close_too_early(new_title, note_of(a), kw if kw else [k.strip() for k in (t.get('keywords') or '').split(',')])
-            if _ce:
-                block(_ce, act, a.id, a.rc, check='close_too_early')
             _cq = close_quote_stale(new_title, note_of(a), kw if kw else [k.strip() for k in (t.get('keywords') or '').split(',')])
             if _cq:
                 block(_cq, act, a.id, a.rc, check='close_quote_stale')
@@ -1238,6 +1232,23 @@ def near_line(rc, domain, note):
         v = abs(float(m.group(1)))
         if line - 3 <= v < line + 3 and '复测' not in (note or ''):
             return f'读数 {m.group(0)} 落在 ±{line:g}% 准入线 3pp 内:先隔几分钟复测一次,备注写「复测:<两次读数>」再撤(gates 闸:过期题 处置表;10-17 EPIC 撤了又恢复)'
+    return None
+
+
+def reversal_near_line(rc, note):
+    """12-22 23:00 轮复盘(10000004460 RIVN):盘中反向 -2.29% 撤「收涨」题,4 分钟后回到 -1.55%,复审员挑战成立后恢复。
+    rc=反转错向 且备注里的盘中读数落在 2% 门槛的 [1.5%, 2.5%) 内 → 备注须写「复测:<两次读数>」,否则拦。"""
+    if rc != '反转错向' or '复测' in (note or ''):
+        return None
+    for m in re.finditer(r'(?<![±\d.])([+-]?\d+(?:\.\d+)?)%', note or ''):
+        if re.search(r'(门槛|阈值|低于|高于|不到|未达|[≥≤<>])\s*$', (note or '')[max(0, m.start() - 8):m.start()]):
+            continue
+        if re.match(r'\s*(线|门槛|阈值)', (note or '')[m.end():m.end() + 3]):
+            continue
+        v = abs(float(m.group(1)))
+        if 1.5 <= v < 2.5:
+            return (f'读数 {m.group(0)} 贴着盘中反向 2% 门槛(±0.5pp 内):隔几分钟复测一次,备注写「复测:<两次读数>」再撤'
+                    f'(10000004460 RIVN -2.29% 撤后回到 -1.48% 又恢复)')
     return None
 
 
@@ -1595,43 +1606,9 @@ def opposite_live(t, topics, note):
 # 12-21 Q32(零拦截满30天+影子期14天0命中,到期按默认「删除」):price_only 检查已删
 
 
-CLOSE_MKT = [  # (识别正则, 收盘 UTC 时:分)——11-02 retro:A股长桥行情延迟约15分钟,14:5x 读到 06:36 UTC 盘中价被当收盘写入 3432
-    (re.compile(r'沪深|创业板|A股|上证|深证|\.SH|\.SZ|000300|399006'), (7, 0)),
-    (re.compile(r'恒指|恒生|港股|\.HK|HSI'), (8, 10)),
-    (re.compile(r'日经|东证|\.T\b|N225|铠侠|285A'), (6, 30)),
-    (re.compile(r'KOSPI|\.KS|KS11|韩股'), (6, 30)),
-]
 
 
-def close_too_early(title, note, kws, now=None):
-    """标题写「收涨/收跌/收于」或备注写「<今天MM-DD>收盘」,而对应市场今天还没收盘→拦。
-    亚洲市场按上表收盘时刻;其余 tradfi 按美股:工作日 13:30–20:00 UTC 必在盘中。例外备注写「非当日收盘」。"""
-    import datetime as _dt
-    note = note or ''
-    if '非当日收盘' in note:
-        return None
-    if now is None and os.environ.get('CONSOLE_FAKE'):   # 回归注入环境不按墙钟判(用例显式传 now)
-        return None
-    now = now or time.time()
-    u = _dt.datetime.utcfromtimestamp(now)
-    if u.weekday() >= 5:
-        return None
-    sgt = _dt.datetime.utcfromtimestamp(now + 8 * 3600)
-    mmdd = f'{sgt.month:02d}-{sgt.day:02d}'
-    hit_t = re.search(r'收涨|收跌|收于', title or '')
-    hit_n = re.search(re.escape(mmdd) + r'\s*收盘|今日收盘|当日收盘', note)
-    if not (hit_t or hit_n):
-        return None
-    hay = (title or '') + ' ' + ' '.join(kws or [])
-    for rx, (h, m) in CLOSE_MKT:
-        if rx.search(hay):
-            if (u.hour, u.minute) < (h, m) and u.hour >= 0:
-                return (f'{"标题" if hit_t else "备注"}写了收盘,但该市场今天 {h:02d}:{m:02d} UTC 才收盘(现在 {u:%H:%M} UTC)——'
-                        f'行情源可能延迟(长桥A股约15分钟),取数先看 timestamp;确是前一交易日收盘在备注写「非当日收盘」')
-            return None
-    if (13, 30) <= (u.hour, u.minute) < (20, 0):
-        return (f'{"标题" if hit_t else "备注"}写了收盘,但美股正在盘中({u:%H:%M} UTC)——盘中价用「盘中」前缀;确是前一交易日收盘在备注写「非当日收盘」')
-    return None
+# 12-22 Q34:close_too_early 零拦截满 30 天+影子 14 天仅 1 次误报(12-07 台股定稿重试),到期按默认删除(连同只供它用的 CLOSE_MKT 表);亚股延迟价仍由 close_quote_stale 管
 
 
 # retro1202(用户 12-02 当面批):10000004165 沐曦 15:02 读长桥,报价时间戳其实是 14:47(A股行情延迟约15分钟),
@@ -2072,6 +2049,7 @@ def cmd_cull(a, c):
     for _nk, _nf in (('cull_title_drift', lambda: cull_title_drift(t, _cn)), ('megacap_cull', lambda: megacap_cull(a.rc, t, _cn)),
                      ('default_hard_event', lambda: default_cull_hard_event(a.rc, t, _cn)),
                      ('near_line', lambda: near_line(a.rc, t.get('domain'), _cn)), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
+                     ('reversal_near_line', lambda: reversal_near_line(a.rc, _cn)),
                      ('dup_target', lambda: dup_target(a.rc, _cn, a.id, c.get)),
                      ('cross_day_dup', lambda: cross_day_dup(a.rc, _cn, t, c.get))):
         _nl = _nf()
