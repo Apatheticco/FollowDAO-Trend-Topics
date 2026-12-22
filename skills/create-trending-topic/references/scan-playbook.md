@@ -20,7 +20,7 @@
 - **大宗裸词会解析成同名股票**（`gold`→Barrick、`CL`→Colgate）：金用 `XAUT`／`PAXG`@crypto，油用 `yahoo_price CL=F`（`CLUSD` 已废，返回 FRED 历史错值），美元 `DXY`。
 - **涨跌榜**：followin metrics 的 movers 实测 total=0 不可用（`gate.sh 通道故障` movers 条为准），美股异动靠板块矩阵＋`coverage.py` 漏建对账；**crypto 涨跌榜走 `okx.py`**（见下）。
 - **econ 日历**：传 `date_from=今天`、`date_to=+5d` 才有前瞻（`actual=null`＋`estimate` 有值＝未公布）；`sort_by="hot"` 把高影响的排前；不传 keywords（每个 keyword 各回一堆 JP/KR 噪音）。
-- **twitter list_tweets**（12-20 上游换 TwtAPI，原 `list_timeline` 已删）：只收 `list_id`／`cursor`，默认返回上游整页（`limit` 只在本地截短）；没有时间窗参数——增量由 `tw-dump.py --since` 处理。`search` 也没有 `time_range` 了，要限时间就把 `since:YYYY-MM-DD` 写进 query；查某人的推文先 `username_to_user_id` 拿到 user_id，再 `user_tweets(user_id=…)`（不再收用户名）。
+- **twitter list_tweets**（12-20 上游换 TwtAPI，原 `list_timeline` 已删）：只收 `list_id`／`cursor`，默认返回上游整页（`limit` 只在本地截短）；没有时间窗参数——增量由 `tw-dump.py --since` 处理。`search` 可传 `time_range`（如 `4h`、`1d`），query 里写 `since:YYYY-MM-DD` 也行；查某人的推文直接 `user_tweets`，传 `user_name` 或 `user_id` 都可以。
 - **脚本直连**（v3.3.3）：followin 是 SSE 型 MCP，`news-fetch.py` 已封装（GET `/sse` 拿 endpoint → POST `initialize` → POST `tools/call`，结果从 SSE 流回）；`hot-scan.py` 的 L2 层用它。
 
 ## 取价
