@@ -101,7 +101,7 @@ def b0_domains(path):
 
 
 B0T = {}
-SICHA = re.compile(r'四查(:|：) *幅度✗ *成交额✗ *市值关口✗ *硬事件✗')   # 与 log-action.sh 同一正则
+SICHA = re.compile(r'四查(:|：) *幅度✗ *成交额(?:✗|✓) *市值关口✗ *硬事件✗')   # 与 log-action.sh 同一正则
 NOTE_CUT = 150                                                          # 与 evose-round.py log-writer 的 why[:150] 一致
 
 
@@ -190,8 +190,8 @@ def main():
             if act == '撤' and rc in guard and rid.isdigit() and is_meme(rid):
                 head = why[:NOTE_CUT]
                 if not re.search(r'重复|证伪|事实错误', head) and not SICHA.search(head):
-                    bad.append('撤 meme 行判据前 %d 字里没有四查行(须以「四查:幅度✗ 成交额✗ 市值关口✗ 硬事件✗」开头,四格全 ✗;'
-                               '任一格命中应留)——落账只取判据前 %d 字,写在后面等于没写' % (NOTE_CUT, NOTE_CUT))
+                    bad.append('撤 meme 行判据前 %d 字里没有四查行(须以「四查:幅度✗ 成交额✗ 市值关口✗ 硬事件✗」开头,成交额格只记录、✓/✗ 都行,其余三格全 ✗;'
+                               '这三格任一命中应留)——落账只取判据前 %d 字,写在后面等于没写' % (NOTE_CUT, NOTE_CUT))
         if not why: bad.append('判据为空')
         if bad: rows.append(('FAIL', rid, bad)); fails += 1
         elif wn: rows.append(('WARN', rid, wn)); warns += 1

@@ -1326,6 +1326,9 @@ n=$((n+1)); echo "$_P4" | grep -q $'^FAIL\t10000002990\t' && { echo "❌ plan-ch
 n=$((n+1)); echo "$_P4" | grep -q $'^FAIL\t12904\t' && { echo "❌ plan-check(v3.6.3): 主流币撤行不要求四查行: $(echo "$_P4" | grep 12904 | cut -c1-120)"; fail=$((fail+1)); }
 n=$((n+1)); echo "$_P4" | grep -q '^PLAN: 行=5 .*FAIL=2 ' || { echo "❌ plan-check(v3.6.3): 5 行里应恰好 2 行 FAIL: $(echo "$_P4" | head -1)"; fail=$((fail+1)); }
 n=$((n+1)); TOKEN_EXISTS_JSON="$D/tests/token-exist-fixture.json" python3 "$D/plan-check.py" "$PB/a3.txt" >/dev/null; [ $? -eq 0 ] || { echo "❌ plan-check(v3.6.3): 不给 --b0 时不查四查行(写手沙箱没有 B0)"; fail=$((fail+1)); }
+# vol3cell1223(12-23 用户「成交额也对齐」):成交额格只记录——写 ✓ 的撤行照样过机检,与 log-action 同口径
+printf '【决策表】\n12901｜crypto｜ZZMEME热度升温｜撤｜-｜缺诱因-未达线｜四查:幅度✗ 成交额✓ 市值关口✗ 硬事件✗ 来源主张成交额:Odaily\n' > "$PB/a3v.txt"
+n=$((n+1)); TOKEN_EXISTS_JSON="$D/tests/token-exist-fixture.json" python3 "$D/plan-check.py" "$PB/a3v.txt" --b0 "$PB/b0m.json" | grep -q '没有四查行' && { echo "❌ vol3cell1223: 成交额✓、其余三格全否的撤行不该打回"; fail=$((fail+1)); }
 # ── v3.6.4(10-01 用户定,Evose 第 51 轮):建/改 新标题缺价格腿从 WARN 升 FAIL,判据写「免价格腿:监管/上架/硬事件/预告」才放行 ─────
 { printf '【决策表】\n'
   printf '12911｜tradfi｜ZZ Holdings Inc.宣布展示新模块涨5.7%%｜改｜ZZ宣布将展示新模块｜改样式-命名｜去掉法人全名\n'
@@ -3436,6 +3439,7 @@ import json;k={c['key'] for c in json.load(open('$D/channels.json'))['channels']
 assert not k & {'Wave5鲸鱼','okx-OI','国债DGS'}, k
 assert {'econ日历','A1主栈','A1科技栈','okx涨榜','okx跌榜'} <= k, k" 2>/dev/null || { echo "❌ cutchan1222: 退役通道又进清单,或有产出的通道被砍"; fail=$((fail+1)); }
 # pendfilter1222(12-22 用户定「先上影子版」):判法、只记第一眼、只收币圈待审系统题、漏的算得出来、期满停记、不碰台账
+if [ -f "$D/pend-filter.py" ]; then   # 本机影子试跑,不进 Evose 包
 _PF=$(mktemp -d)
 for _c in 'RITUAL登陆Upbit，24小时涨1593%|看' 'TAC跨链桥被盗约497万美元|看' 'PONS重回0.12，反弹能否延续？|放弃' 'NEAR Intents 24小时交易量破5亿美元|放弃'; do
   n=$((n+1)); [ "$(python3 "$D/pend-filter.py" judge "${_c%|*}" | cut -f1)" = "${_c##*|}" ] || { echo "❌ pendfilter1222: 「${_c%|*}」应判 ${_c##*|}"; fail=$((fail+1)); }
@@ -3456,6 +3460,7 @@ unset PEND_SHADOW; rm -rf "$_PF"
 for _c in 'Anthropic量子研究发布，ZCASH随即升逾15%|看' 'Ondo创始人遗产陷控制权纠纷，ONDO币24小时跌17%|看' 'XX币24小时涨3.2%，后市如何|放弃' '某基金持仓占比达15%，市场升温|放弃' 'Nachi公布ANT做空计划：跌破136美元加仓|放弃'; do
   n=$((n+1)); [ "$(python3 "$D/pend-filter.py" judge "${_c%|*}" | cut -f1)" = "${_c##*|}" ] || { echo "❌ pendmove1223: 「${_c%|*}」应判 ${_c##*|}"; fail=$((fail+1)); }
 done
+fi
 # readtime1223(12-23 用户定「改耗时核对」):读价时间晚于现在 2~120 分钟 → 拦;当地时间/计划时间/早于现在 → 放行;耗时按 run_ts 算
 _rt=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,sys,io,contextlib,time
