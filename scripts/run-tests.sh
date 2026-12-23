@@ -3452,6 +3452,26 @@ n=$((n+1)); [ "$_pr" = 0 ] || { echo "❌ pendfilter1222: 期满应停记、且�
 printf '1797941000000\tupdate\t20001\tx\ty\tz\n1797941000000\tcull\t20006\tx\ty\tz\n1797942000000\tcreate\t20009\tx\t素材取自20006\tz\n' >> "$_PF/act.tsv"
 n=$((n+1)); ACTIONS="$_PF/act.tsv" B0JSON="$_PF/a.json" PEND_NOW=1798473600000 python3 "$D/pend-filter.py" report | grep -q 'PENDREPORT: 看=1 放弃=2 漏=1 .*待人看=1 查不到=0 结论=过' || { echo "❌ pendfilter1222: 结算不对(改好留下的要算漏,被新题引用的要列出)"; fail=$((fail+1)); }
 unset PEND_SHADOW; rm -rf "$_PF"
+# pendmove1223(12-23 用户定):标题写了 ≥5% 涨跌幅的也判「看」;小幅、非涨跌幅的百分比照旧放弃
+for _c in 'Anthropic量子研究发布，ZCASH随即升逾15%|看' 'Ondo创始人遗产陷控制权纠纷，ONDO币24小时跌17%|看' 'XX币24小时涨3.2%，后市如何|放弃' '某基金持仓占比达15%，市场升温|放弃' 'Nachi公布ANT做空计划：跌破136美元加仓|放弃'; do
+  n=$((n+1)); [ "$(python3 "$D/pend-filter.py" judge "${_c%|*}" | cut -f1)" = "${_c##*|}" ] || { echo "❌ pendmove1223: 「${_c%|*}」应判 ${_c##*|}"; fail=$((fail+1)); }
+done
+# readtime1223(12-23 用户定「改耗时核对」):读价时间晚于现在 2~120 分钟 → 拦;当地时间/计划时间/早于现在 → 放行;耗时按 run_ts 算
+_rt=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,sys,io,contextlib,time
+sys.path.insert(0,'.')
+with contextlib.redirect_stdout(io.StringIO()):
+  s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+  s=u.spec_from_file_location('l','lark-push.py');l=u.module_from_spec(s);s.loader.exec_module(l)
+T=lambda h,m:time.mktime((2026,12,23,h,m,30,0,0,-1))
+F=lambda n,h,m:bool(t.future_read_time(n,T(h,m)))
+bad=[('币安ONDOUSDT 07:27读数 0.16',7,11),('币安SKYAIUSDT 07:30 0.12703/24h前0.05264',7,11),('23:30复测长桥 RIVN 13.655',23,23),('长桥 23:20 COHR -13.3%',23,17),('现价0.24取自15:20',15,10)]
+ok=[('币安ONDOUSDT 07:10读数 0.16',7,11),('雅虎quote时间戳 16:18(KST,=15:18 CST)',15,20),('长桥 16:00 ET 收盘价',15,20),('MSN/长桥 12-17 15:42Z 首次覆盖',15,21),('21:30 公布 PCE,挂 20:00 轮复测',19,0),('复测:-2.29%/-2.21%',23,0),('长桥 23:58 读',0,5),('',9,0)]
+print(sum(F(*x) for x in bad),sum(F(*x) for x in ok))
+r=int(T(7,5)*1000)
+print('耗时 12 分钟（07:05 开跑 → 07:17 推送）' in l.elapsed_line(r,r+12*60000))" 2>/dev/null | tr '\n' ' ')
+n=$((n+1)); [ "$_rt" = "5 0 True " ] || { echo "❌ readtime1223: 应为「5 0 True」,得「$_rt」"; fail=$((fail+1)); }
+n=$((n+1)); grep -q "check='future_read_time'" "$D/topic.py" && grep -q "print(elapsed_line(pl\['run_ts'\]))" "$D/lark-push.py" || { echo "❌ readtime1223: 未接到写入口/推送出口"; fail=$((fail+1)); }
 # ── weekly1219(12-19 周报 W51 有人在场,用户批):权威事件匹配/TSLA 核心池/门槛漏词/撤题比对抹数字/bn:/并题分市场 ──
 _w51=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,sys,io,contextlib

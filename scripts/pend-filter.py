@@ -6,7 +6,7 @@
 影子期只记不动:每轮 b0-audit.sh --fetch 之后把待审(status 1/2)的币圈系统题记一行「看/放弃」,
   正式轮照旧逐条处置;期满看「放弃」的题里有几道被正式轮留下。本脚本任何子命令都不写看板、不写 actions.tsv。
 只记第一眼:同一 id 只记一次(真切换后第一眼没命中就下架了,之后改标题救不回来)。
-词表在影子期内冻结——中途改词等于看着答案改题。三行(通过标准/最多几轮/样本外)见 trial-pend-filter.md。
+词表在影子期内冻结——中途改词等于看着答案改题(唯一例外:12-23 用户定加涨跌幅规则,见 trial-pend-filter.md)。三行(通过标准/最多几轮/样本外)见 trial-pend-filter.md。
 
 用法: pend-filter.py shadow <b0.json>     记录(到 UNTIL 自动停记)
       pend-filter.py report [--fetch]     结算;--fetch 先拉一次最新看板状态(只读,落临时文件)
@@ -23,6 +23,10 @@ UNTIL = 1798473600000      # 2026-12-29 00:00 北京时间:第四周试跑结束
 MAX_MISS_PER_WEEK = 2      # 12-22 用户接受「每周漏掉一两道」
 WIDE = re.compile(r'上线|登陆|登录|上架|下架|被盗|攻击|被黑|漏洞|新增|停止|停运')
 
+# 12-23 用户定「币圈筛选也加上」:标题写了 ≥5% 涨跌幅的也要看。起因:14916 原题「Anthropic量子研究发布，ZCASH随即升逾15%」是当天最大的热点,原词表会判放弃
+MOVE = re.compile(r'(?:涨|跌|升|飙|拉升|反弹|下挫|回落)[^，。,;；、\d%]{0,8}(\d+(?:\.\d+)?)\s*%')
+MOVE_MIN = 5
+
 
 def now_ms():
     return int(os.environ.get('PEND_NOW') or time.time() * 1000)
@@ -34,6 +38,8 @@ def judge(title):
     if not w:
         m = WIDE.search(title or '')
         w = m.group(0) if m else ''
+    if not w:
+        w = next((m.group(0) for m in MOVE.finditer(title or '') if float(m.group(1)) >= MOVE_MIN), '')
     return ('看', w) if w else ('放弃', '')
 
 

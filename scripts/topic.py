@@ -1252,6 +1252,28 @@ def reversal_near_line(rc, note):
     return None
 
 
+_RT_HM = r'(?<![\d:.])(?<!\d-\d\d )(?<!\d-\d )([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?(?![\d:])'
+_RT_SRC = r'(?:长桥|币安|[Yy]ahoo|雅虎|pct\.py)'
+_RT_NOT = r'(?!\s*[((,]?\s*(?:Z\b|ET\b|EST|EDT|UTC|GMT|KST|JST|美东|纽约|伦敦|韩国|日本|当地|轮|前|起|公布|开盘|收盘))'
+READ_TIME = (re.compile(_RT_HM + r'\s*(?:读数|现读|复测|实测|读到|读价)'),
+             re.compile(r'(?:读数|现读|复测|实测|读到|读价|取自)\s*[:：]?\s*(?:' + _RT_SRC + r'\s*)?' + _RT_HM + _RT_NOT),
+             re.compile(_RT_SRC + r'\s*[A-Za-z0-9.^=\-]{0,16}\s*' + _RT_HM + _RT_NOT))
+
+
+def future_read_time(note, now=None):
+    """12-23 用户定「改耗时核对」:备注里的读价时间比写入时刻还晚 = 时间是编的(12-23 07:11 写「07:27读数」「币安SKYAIUSDT 07:30」)。
+    只认晚 2~120 分钟的(再大多半是跨日或别的时区);「时间戳 HH:MM」常写交易所当地时间,不查。"""
+    lt = time.localtime(now if now is not None else time.time())
+    cur = lt.tm_hour * 60 + lt.tm_min
+    for rx in READ_TIME:
+        for m in rx.finditer(note or ''):
+            late = int(m.group(1)) * 60 + int(m.group(2)) - cur
+            if 2 <= late <= 120:
+                return (f'备注写「{m.group(0).strip()}」,可现在才 {lt.tm_hour:02d}:{lt.tm_min:02d},晚了 {late} 分钟:'
+                        f'先跑 date 看钟,写真实的读价时间;没真读过就先去读')
+    return None
+
+
 def near_line_create(rc, domain, title, note, kws=''):
     """周报 W49(14435 FIGHT +51% 贴 50% 线建,十几分钟后回落撤):纯行情建题的幅度刚过线(线上 3pp 内;10% 线及以下 1pp 内)
     → 备注须写「复测:<两次读数>」,否则拦。只管 纯行情-A定则/meme豁免——有诱因的题不靠幅度过线。"""
@@ -2217,6 +2239,9 @@ def _main():
         t = c.get(a.id, lang=a.lang)
         print(json.dumps(t, ensure_ascii=False, indent=1) if t else f'找不到 {a.id}')
         return
+    _frt = future_read_time(note_of(a), float(os.environ['TOPIC_CLOCK']) if os.environ.get('TOPIC_CLOCK') else None)
+    if _frt:
+        block(_frt, a.cmd, a.id or '-', a.rc, check='future_read_time')
     if a.cmd == 'create':
         if not (a.domain and a.title and a.keywords):
             p.error('create 需要 --domain --title --keywords')

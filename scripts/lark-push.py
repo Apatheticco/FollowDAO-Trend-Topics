@@ -1100,6 +1100,13 @@ def save_report(pl):
     return f
 
 
+def elapsed_line(run_ts, now_ms=None):
+    """12-23 用户定「改耗时核对」:耗时由脚本按 run_ts→推送时刻算,报告照抄(12-23 07:00 轮实际 12 分钟、报告手写 31 分钟)。"""
+    now_ms = now_ms or int(time.time() * 1000)
+    return '⏱ 耗时 %d 分钟（%s 开跑 → %s 推送）——报告末行和回报照抄这一句，不要自己估' % (
+        round((now_ms - int(run_ts)) / 60000), _fmt(int(run_ts), '%H:%M'), _fmt(now_ms, '%H:%M'))
+
+
 def deliver(pl, cfg, dry=False):
     # v3.3.9 dry-run 不落盘:09-09 两次 --dry-run 把 09:40 轮真实推送的存档
     #   reports/round-1788918214000.md 盖成了「补数据段」,存档失真。
@@ -1129,6 +1136,8 @@ def deliver(pl, cfg, dry=False):
             drift_log(pl['run_ts'], pl['drift'])
         print('✔ Lark 推送 %s ｜ %s ｜ 线程 %d 条%s'
               % (status, mid, len(pl['threads']), ('｜' + err) if err else ''))
+        if pl['kind'] in ('round', 'abort'):
+            print(elapsed_line(pl['run_ts']))
         return 0
     log_push(pl, cfg.get('chat_id'), None, 'failed', err)
     print('🚨 Lark 推送失败（台账不受影响，下轮 retry 自动补发）：%s' % err)
