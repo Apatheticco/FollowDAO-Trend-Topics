@@ -337,6 +337,19 @@ def prev_close_official(sym):
         return None
 
 
+def official_stale(rows, meta, off):
+    """fix1224:日线缺前一天时改用官方前收,但它对亚洲指数常是更早几天的旧值(12-23 台股拿 12-18 收盘算成 -3.0%,实为 -3.6%)。
+    等于「今天之前最后一根」以前的某根收盘 = 旧值(同 pct.prev_from_bars 的判法)。"""
+    o = int(meta.get('gmtoffset') or 0)
+    day = lambda ts: time.strftime('%Y-%m-%d', time.gmtime(int(ts) + o))
+    today = day(meta.get('regularMarketTime') or rows[-1][0])
+    prior = [c for t, c in rows if day(t) < today]
+    return any(abs(off / c - 1) < 0.0005 for c in prior[:-1])
+
+
+NOPREV = []
+
+
 def quote(sym):
     inj = os.environ.get('COVERAGE_QUOTES')
     if inj:
@@ -351,7 +364,11 @@ def quote(sym):
         pc = prev_close(rows, m)
         if pc is None:
             pc = prev_close_official(sym)
-        if pc is None:
+            if pc and rows and official_stale(rows, m, pc):
+                pc = None
+            if not pc:
+                NOPREV.append(sym)
+        if not pc:
             return None
         return (m.get('regularMarketPrice') or cl[-1], pc, m.get('instrumentType'), m.get('regularMarketTime'))
     except Exception:
@@ -843,6 +860,8 @@ def main():
         print('⏸ 突发对账:' + ';'.join(NEWS_NOTE))
     if STALE:
         print('⏸ 冻结合约不算过线(行情超过 30 分钟没更新,多半下架结算/停牌;要写这个币改用现货或 Gate 实测):' + '、'.join(STALE))
+    if NOPREV:
+        print('⚠️ 前收不可信,没对账(雅虎缺前一天收盘,官方前收又取不到或是旧值):' + '、'.join(sorted(set(NOPREV))) + ' ——逐个用金十/长桥查前一天收盘,pct.py calc <现价> <前收> 算完按线判')
     if BLIND:
         print('⚠️ 半盲:' + ';'.join(BLIND) + ' ——币侧未对账,隔几分钟重跑,不得据此报漏=0')
     if MBLIND:

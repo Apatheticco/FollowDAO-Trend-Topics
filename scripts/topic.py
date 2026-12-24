@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -176,10 +176,11 @@ def norm_kw(k):
         try:
             arr = json.loads(k)
         except Exception:
-            return False
+            return []
         if isinstance(arr, list) and arr and all(isinstance(x, str) and x.strip() and '"' not in x for x in arr):
             return [x.strip() for x in arr]
-        return False
+        # 12-23 Q33 到期按默认删除 keywords_format(零拦截 30 天+影子 14 天 0 命中):坏格式返回空表,由亲定的 keywords_count(须 1~4 个)拦
+        return []
     parts = [x.strip() for x in re.split(r'[,，]', k) if x.strip()]
     return parts
 
@@ -274,7 +275,9 @@ def expand_yahoo(specs):
             continue
         try:
             last, prev, d0, warn = pct.yahoo_last_prev(m.group(2))
-        except BaseException:
+        except BaseException as e:
+            if isinstance(e, SystemExit):
+                print(f'  ↳ --pct 自动取数没取到: {e}')
             out.append(sp)
             continue
         new = f'{m.group(1)}={last:g}/{prev:g}'
@@ -896,8 +899,6 @@ def cmd_create(a, c):
     if a.domain not in ('crypto', 'tradfi'):
         block(f'domain 必须是 crypto/tradfi,收到 {a.domain}', 'create', '-', a.rc, check='domain', fatal=True)
     kw = norm_kw(a.keywords)
-    if kw is False:
-        block('keywords 必须是逗号分隔字符串,不能带 [ 或 "(数组会被存成字面量,打标必 miss)', 'create', '-', a.rc, check='keywords_format', fatal=True)
     if not kw or len(kw) > 4:
         block(f'keywords 须 1~4 个(主标的 ticker+名+核心概念),收到 {len(kw or [])} 个', 'create', '-', a.rc, check='keywords_count', fatal=True)
     _pk = pure_kw_ticker_only(a.domain, a.rc, kw, note_of(a))
@@ -955,6 +956,9 @@ def cmd_create(a, c):
     _me = macro_expect(a.title, note_of(a))
     if _me:
         block(_me, 'create', '-', a.rc, check='macro_expect')
+    _mr = macro_reaction(a.title, note_of(a))
+    if _mr:
+        block(_mr, 'create', '-', a.rc, check='macro_reaction')
     _dg = degraded_nocause(a.rc, a.domain, note_of(a))
     if _dg:
         block(_dg, 'create', '-', a.rc, check='degraded_nocause')
@@ -1102,8 +1106,6 @@ def cmd_update(a, c, status=None, act='update'):
     cards(act, new_title or t.get('title'), t.get('domain'), closed_ms=t.get('closed_ts'), new_title=bool(new_title), ref=a.id)
     delta = f"{t.get('title')}→{new_title}" if new_title else '-'
     kw = norm_kw(getattr(a, 'keywords', None))
-    if kw is False:
-        block('keywords 必须是逗号分隔字符串,不能带 [ 或 "', act, a.id, a.rc, check='keywords_format', fatal=True)
     if kw is not None and (not kw or len(kw) > 4):
         block(f'keywords 须 1~4 个,收到 {len(kw)} 个', act, a.id, a.rc, check='keywords_count', fatal=True)
     if kw:
@@ -1149,6 +1151,9 @@ def cmd_update(a, c, status=None, act='update'):
         _me = macro_expect(new_title, note_of(a))
         if _me:
             block(_me, act, a.id, a.rc, check='macro_expect')
+        _mr = macro_reaction(new_title, note_of(a))
+        if _mr:
+            block(_mr, act, a.id, a.rc, check='macro_reaction')
         # 10-15 retro:「复审挑战·价格腿」重犯 5 次,典型=承接后改成既成事实却没价格反应(3138)。承接更新缺价格腿直接拦;
         # 监管/上架/预告等合法豁免在备注写「豁免价格腿:<理由>」放行
         if a.rc == '承接更新' and '豁免价格腿' not in (note_of(a)):
@@ -1773,6 +1778,27 @@ def macro_expect(title, note):
         return None
     return ('宏观数据题标题写了「超/低于预期」:先拿一手发布快讯(金十 search_flash「<指标>」)核实际值与预期值,'
             '备注写「预期已核:<源> 实际X/预期Y」;符合预期就别写超预期(retro1210 CPI 2.9%=预期2.90% 被写成超预期)')
+
+
+MACRO_MKT = re.compile(r'收益率|美债|美元|金价|黄金|白银|银价|油价|原油|美股|纳指|标普|道指|加息概率|降息概率|BTC|比特币')
+MACRO_REACT_SRC = re.compile(r'反应已核[:：]\s*\S+')
+
+
+def macro_reaction(title, note):
+    """retro1223(10000004477:标题「核心PCE同比3.4%创三年新高，美债收益率报5.03%」,源写「PCE公布后美债收益率持稳」;
+    复审员判并列暗示因果成立)。宏观数据题后半句挂市场读数,读者会读成「数据公布→市场这样反应」;
+    pair_causal 只看「涨/跌」,「报X/升至X」的水平值漏网。备注须写「反应已核:<源> 公布前A→公布后B」,
+    没反应就写持平/几无变化。"""
+    title = title or ''
+    if not MACRO_DATA.search(title):
+        return None
+    parts = re.split(r'[，,]', title, maxsplit=1)
+    if len(parts) < 2 or not MACRO_MKT.search(parts[1]):
+        return None
+    if MACRO_REACT_SRC.search(note or ''):
+        return None
+    return ('宏观数据题后半句挂了市场读数(会被读成数据公布后的反应):先查公布前后读数与媒体原句,'
+            '备注写「反应已核:<源> 公布前A→公布后B」;源说持稳就写持平(retro1223 PCE+美债收益率报5.03%)')
 
 
 AUTH_FLOOR = 3.0

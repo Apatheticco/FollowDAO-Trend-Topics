@@ -177,6 +177,17 @@ if [ "$ACT" = note ]; then
   esac
 fi
 
+# fix1224(12-24 用户定):弃建备注不经 topic.py,读价时间照样能编(12-24 07:11 写「07:35读数」)——note 也过同一道 future_read_time。
+#   脚本取不到/报错时不拦(与上面 token_exist 同口径);TOPIC_CLOCK 注入回归用。
+if [ "$ACT" = note ]; then
+  _FRT=$(python3 -W ignore -c 'import sys,os
+sys.path.insert(0,sys.argv[2])
+import topic as t
+c=os.environ.get("TOPIC_CLOCK")
+print("FRT:"+(t.future_read_time(sys.argv[1],float(c) if c else None) or ""))' "$NOTE" "$(cd "$(dirname "$0")" && pwd)" 2>/dev/null | sed -n 's/^FRT://p')
+  if [ -n "$_FRT" ]; then echo "🚨 $_FRT"; reject "读价时间晚于现在:$ID"; fi
+fi
+
 echo "$ACT_ENUM" | tr ' ' '\n' | grep -qx "$ACT" || {
   echo "🚨 action 不在枚举内: $ACT"; echo "   合法值: $ACT_ENUM"
   echo "   (历史上 action 列长出过 203 种自造标签,导致归因无法聚合——这道闸就是防这个)"; reject "action非枚举:$ACT $ID"; }

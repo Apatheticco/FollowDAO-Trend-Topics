@@ -228,6 +228,25 @@ def prev_from_bars(bars, today, official=None):
     return d0, p0, None
 
 
+def gap_day(dates, closes, today, d0, warn):
+    """fix1223(台股 12-22 那根日线收盘是空的,官方前收又是旧值,拿 12-21 当前收把 -3.6% 算成 -5.7%):
+    前收取自日线 d0,而 d0 与 today 之间有收盘为空的交易日 → 返回那天日期(前收不可信),否则 None。
+    官方前收有效(没取不到、也没被判旧值)时不算缺。"""
+    if not warn or ('旧值' not in warn and warn != NO_OFFICIAL):
+        return None
+    miss = [d for d, c in zip(dates, closes) if c is None and d0 < d < today]
+    return miss[-1] if miss else None
+
+
+NO_OFFICIAL = '没取到官方前收'
+
+
+def gap_check(sym, dates, closes, today, d0, warn, off):
+    g = gap_day(dates, closes, today, d0, warn if off is not None else NO_OFFICIAL)
+    if g:
+        raise SystemExit(f'🚨 {sym} 雅虎缺 {g} 的收盘,官方前收也不可用,算出来会多算一天——改用金十/长桥查 {g} 收盘价,再跑 pct.py calc <现价> <前收>')
+
+
 def yahoo_last_prev(sym):
     """retro1207:12-07 Metaplanet 定稿手填前收 160(报价接口 previous_close 实为 12-03 收盘),写成收跌21%(实 -9.3%)。
     抽出来给 topic.py「--pct 标签=yahoo:代码」自动取数用,与 pct.py yahoo 同口径(前收=行情日之前最后一根日线,官方前收是旧值时弃用)。
@@ -248,6 +267,7 @@ def yahoo_last_prev(sym):
     except Exception:
         off = None
     d0, p0, warn = prev_from_bars(bars, today, off)
+    gap_check(sym, [ld(t) for t in ts], cl, today, d0, warn, off)
     last = m.get('regularMarketPrice') or bars[-1][1]
     return float(last), float(p0), d0, warn
 
@@ -269,6 +289,7 @@ def _yahoo(sym):
     except Exception:
         off = None
     d0, p0, warn = prev_from_bars(bars, today, off)
+    gap_check(sym, [ld(t) for t in ts], cl, today, d0, warn, off)
     last = m.get('regularMarketPrice') or bars[-1][1]
     x = change(last, p0)
     print(f'{sym} 前一交易日 {d0} 收 {p0:.4f} → 最后一根 {today} 现价 {last}(盘中则为实时) {x:+.4f}% → 写 {word(x)}{fmt(x)}%')

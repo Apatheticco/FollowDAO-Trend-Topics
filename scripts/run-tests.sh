@@ -2272,7 +2272,7 @@ q=[x.strip() for p0 in p for x in re.split(r'[,，](?=[^,，=]+=)', p0) if x.str
 import pct
 r=pct.check('芯片股反弹，费半ETF盘中涨6%、纳指100涨2.4%',q)
 print(a, b, c==a, len(q), all(lv!='FAIL' for lv,_ in r), 'cull 可用' in open('log-action.sh').read())")
-n=$((n+1)); [ "$_rk6" = "['非农', '美联储'] False True 2 True True" ] || { echo "❌ retro1106b: 得 $_rk6"; fail=$((fail+1)); }
+n=$((n+1)); [ "$_rk6" = "['非农', '美联储'] [] True 2 True True" ] || { echo "❌ retro1106b: 得 $_rk6"; fail=$((fail+1)); }
 # fix1107(用户 11-07 点名修三项):①指数按 IDX 线判幅度不套个股 10% ②5% 门槛不再被「指引/指控」里的「指」放行 ③监管/执法动作算硬事件、不进⑥机械撤
 _f7=$(cd "$D" && python3 -W ignore -c "
 import sys;sys.path.insert(0,'.');import lint,importlib.util as u
@@ -2470,6 +2470,32 @@ b=[('2026-11-13',43675.1),('2026-11-16',41040.1),('2026-11-17',40092.1)]
 d,v,w=p.prev_from_bars(b,'2026-11-18',43675.1); assert (d,v)==('2026-11-17',40092.1) and w and '旧值' in w,(d,v,w)
 d,v,w=p.prev_from_bars(b,'2026-11-17',None); assert (d,v)==('2026-11-16',41040.1),(d,v)
 d,v,w=p.prev_from_bars(b,'2026-11-18',40500.0); assert v==40500.0 and w and '不一致' in w and d!='2026-11-17' and '之后' in d,(d,v,w)" 2>/dev/null || { echo "❌ pct.py(retro1118a): 亚洲指数前收取法不对"; fail=$((fail+1)); }
+# fix1223:台股/恒指 12-22 日线收盘为空+官方前收是旧值 → 不许拿 12-21 当前收(-3.6% 被算成 -5.7%);官方前收有效或没有缺天照常放行
+n=$((n+1)); python3 -c "import sys;sys.path.insert(0,'$D');import importlib.util as u;s=u.spec_from_file_location('p','$D/pct.py');p=u.module_from_spec(s);s.loader.exec_module(p)
+D=['2026-12-18','2026-12-21','2026-12-22','2026-12-23'];C=[38437.38,39520.69,None,37271.13]
+def hit(c,off):
+    b=[(d,x) for d,x in zip(D,c) if x is not None]; d0,v,w=p.prev_from_bars(b,D[-1],off)
+    try: p.gap_check('^TWII',D,c,D[-1],d0,w,off)
+    except SystemExit as e: return '2026-12-22' in str(e)
+    return False
+assert hit(C,38437.4) and hit(C,None)
+assert not hit(C,38667.49) and not hit([38437.38,39520.69,38667.49,37271.13],38437.4)" 2>/dev/null || { echo "❌ pct.py(fix1223): 缺前一天收盘时不许拿更早一天当前收"; fail=$((fail+1)); }
+# fix1224:coverage.py 日线缺前一天+官方前收是旧值 → 不给数并列入 NOPREV;官方前收有效/没缺天照常
+n=$((n+1)); python3 -W ignore -c "import sys,calendar;sys.path.insert(0,'$D');import coverage as c
+T=[calendar.timegm((2026,12,d,1,0,0)) for d in (18,21,22,23)]
+def q(cl,off):
+    c.NOPREV.clear()
+    c._curl=lambda u:{'chart':{'result':[{'meta':{'chartPreviousClose':off,'gmtoffset':28800,'regularMarketTime':T[-1]+9000,'regularMarketPrice':37271.13},'timestamp':T,'indicators':{'quote':[{'close':cl}]}}]}}
+    r=c.quote('^TWII'); return r and r[1],list(c.NOPREV)
+C=[38437.38,39520.69,None,37271.13]
+assert q(C,38437.4)==(None,['^TWII']) and q(C,None)==(None,['^TWII'])
+assert q(C,38667.49)==(38667.49,[]) and q([38437.38,39520.69,38667.49,37271.13],38437.4)==(38667.49,[])" 2>/dev/null || { echo "❌ coverage.py(fix1224): 前收是旧值时不许拿来算"; fail=$((fail+1)); }
+# fix1224:弃建备注的读价时间晚于写入时刻 → 拦;早于 → 放行
+_FT=$(mktemp -d); _fc=$(python3 -c 'import time;print(time.mktime((2026,12,24,7,11,32,0,0,-1)))')
+_fn(){ TOPIC_CLOCK=$_fc LA_CHECK=1 ACTIONS="$_FT/a" SNAPSHOTS="$_FT/s" REJ="$_FT/r" CHECK_HITS="$_FT/h" bash "$D/log-action.sh" note - 留档 "$1" >/dev/null 2>&1; echo $?; }
+_f1=$(_fn '弃建|ZEC|币安ZECUSDT 07:35读数 -9.8%,未过10%线|2026-12-24'); _f2=$(_fn '弃建|ZEC|币安ZECUSDT 07:10读数 -9.8%,未过10%线|2026-12-24')
+n=$((n+1)); [ "$_f1" != 0 ] && [ "$_f2" = 0 ] && grep -q '读价时间晚于现在' "$_FT/r" || { echo "❌ log-action.sh(fix1224): 弃建备注读价时间检查,得 $_f1/$_f2"; fail=$((fail+1)); }
+rm -rf "$_FT"
 # retro1118b:near_line 不把「10%线/准入线」当读数(09:40 轮误拦 11 条),真实读数 +8.5% 仍拦
 n=$((n+1)); python3 -c "import sys;sys.path.insert(0,'$D');import topic as t
 assert t.near_line('缺诱因-未达线','tradfi','DELL +6.25%未过tradfi无诱因10%线') is None
@@ -3233,6 +3259,16 @@ b=t.macro_expect('11月核心CPI同比2.9%超预期，1月加息概率升至80%'
 c=t.macro_expect('11月核心CPI升至2.9%创5月来新高，1月加息概率80%','') is None and t.macro_expect('博通营收超预期，AVGO盘后涨4.4%','') is None
 print(a,b,c)")
 n=$((n+1)); [ "$_me" = "True True True" ] || { echo "❌ retro1210[宏观数据超预期须核一手预期值]: 得 $_me"; fail=$((fail+1)); }
+# ── retro1223:宏观数据题后半句挂市场读数(收益率报X)须备注「反应已核:」(10000004477 PCE+美债收益率报5.03%,源写持稳);Q33 删 keywords_format 后坏格式由 keywords_count 拦 ──
+_mr=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+a=t.macro_reaction('美国核心PCE同比3.4%创三年新高，美债收益率报5.03%','因果源:分析师称收益率高企') is not None
+b=t.macro_reaction('美国核心PCE同比3.4%创三年新高，美债收益率持平','反应已核:金十21:35 公布后美债收益率持稳 5.02→5.03') is None
+c=t.macro_reaction('特朗普称暂无立即打击伊朗计划，WTI原油日内跌4.1%','') is None and t.macro_reaction('美国11月核心PCE物价指数将于12月23日公布','') is None
+d=t.norm_kw('[\"PCE\",') == [] and t.norm_kw('[\"PCE\",\"美债\"]') == ['PCE','美债'] and 'keywords_format' not in open('topic.py',encoding='utf-8').read().replace('删除 keywords_format','')
+print(a,b,c,d)")
+n=$((n+1)); [ "$_mr" = "True True True True" ] || { echo "❌ retro1223[宏观数据题市场读数须核反应/keywords_format已删]: 得 $_mr"; fail=$((fail+1)); }
 # ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(crypto 线上下 3pp/10% 线上 1pp 内)须先复测;12-09 线 50→60,用例读数随之上移 ──
 _nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
