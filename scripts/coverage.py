@@ -347,6 +347,14 @@ def official_stale(rows, meta, off):
     return any(abs(off / c - 1) < 0.0005 for c in prior[:-1])
 
 
+def futures_prev(rows, meta, pc, off):
+    """fix1224b:Yahoo 连续期货换月后,现价已是新合约、日线前一根还是旧合约——12-24 布油 87.70(3月)÷90.65(2月)=-3.2%,
+    同合约前收 88.45 实为 -0.8%。官方前收(range=1d)跟着现价那张合约走,相差 >0.1% 且不是旧值时以它为准(同 pct.pick_prev)。"""
+    if off and abs(pc / off - 1) * 100 > 0.1 and not official_stale(rows, meta, off):
+        return off
+    return pc
+
+
 NOPREV = []
 
 
@@ -362,6 +370,8 @@ def quote(sym):
         rows = [(t, c) for t, c in zip(r.get('timestamp') or [], r['indicators']['quote'][0]['close']) if c is not None]
         cl = [c for _, c in rows]
         pc = prev_close(rows, m)
+        if pc is not None and sym.endswith('=F'):
+            pc = futures_prev(rows, m, pc, prev_close_official(sym))
         if pc is None:
             pc = prev_close_official(sym)
             if pc and rows and official_stale(rows, m, pc):

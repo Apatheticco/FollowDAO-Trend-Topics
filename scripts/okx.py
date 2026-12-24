@@ -96,6 +96,22 @@ def tickers():
     return out
 
 
+STOCK_LINE = 8.0   # 单名有诱因 8% / 无诱因 10%,取低的那条提醒(大盘股 3%/5% 由 coverage.py 对账)
+
+
+def stock_insts():
+    """股票类合约的 instId 集合(公开 instruments 端点 instCategory=3:美股/港股/韩股/ETF/未上市公司);取不到返回 None。
+    fix1224b:12-24 09:40 轮涨榜上 GPRO +44%(正股收涨 56%)没建也没写弃建,通道备注只写「无币过70%线」。
+    注入(回归):OKX_INST_JSON;只注入了 OKX_TICKERS_JSON 时不联网。"""
+    if os.environ.get('OKX_TICKERS_JSON') and not os.environ.get('OKX_INST_JSON'):
+        return None
+    try:
+        rows = _api('/api/v5/public/instruments?instType=SWAP', 'OKX_INST_JSON')
+    except (SystemExit, Exception):
+        return None
+    return {r['instId'] for r in rows if str(r.get('instCategory')) == '3'} or None
+
+
 def oi_now():
     return {r['instId']: _f(r.get('oiUsd')) for r in
             _api('/api/v5/public/open-interest?instType=SWAP', 'OKX_OI_JSON')}
@@ -113,18 +129,29 @@ def cmd_movers(argv):
     # （生产 67~149 个候选不会触发；但 minvol 调高时会，那时同标的两榜并列看着就像 bug）
     half = min(top, len(rows) // 2) if len(rows) < 2 * top else top
     down, up = rows[:half], rows[len(rows) - half:][::-1]
+    stk = stock_insts()
     print('== 跌榜 top%d ==' % len(down))
     for r in down:
-        _pr(r)
+        _pr(r, stk)
     print('== 涨榜 top%d ==' % len(up))
     for r in up:
-        _pr(r)
+        _pr(r, stk)
+    if stk is None:
+        print('⚠️ 没取到合约分类,股票合约没能单列——榜上的股票要自己认出来,按个股线看,别套山寨币 70% 线')
+        return
+    hit = sorted((r for r in rows if r['instId'] in stk and abs(r['chg24hPct']) >= STOCK_LINE),
+                 key=lambda r: -abs(r['chg24hPct']))
+    print('== 股票合约 |24h|≥%g%%:%d 个(按个股线:无诱因 10%% / 有诱因 8%%,不套山寨币 70%% 线) ==' % (STOCK_LINE, len(hit)))
+    for r in hit:
+        _pr(r, stk)
+    if hit:
+        print('  ↑ 逐个用 pct.py yahoo <正股代码> 核正股涨跌,过线的建题或写弃建;ETF、未上市公司没有正股价的按合约看')
 
 
-def _pr(r):
-    print('  %+7.2f%%  %-22s last=%-12s vol=$%.0fM  high24h=%s low24h=%s'
+def _pr(r, stk=None):
+    print('  %+7.2f%%  %-22s last=%-12s vol=$%.0fM  high24h=%s low24h=%s%s'
           % (r['chg24hPct'], r['instId'], r.get('last'), r['volUsd24h'] / 1e6,
-             r.get('high24h'), r.get('low24h')))
+             r.get('high24h'), r.get('low24h'), '  [股票]' if stk and r['instId'] in stk else ''))
 
 
 def cmd_oi(argv):

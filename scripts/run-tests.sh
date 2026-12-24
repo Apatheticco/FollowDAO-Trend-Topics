@@ -2496,6 +2496,23 @@ _fn(){ TOPIC_CLOCK=$_fc LA_CHECK=1 ACTIONS="$_FT/a" SNAPSHOTS="$_FT/s" REJ="$_FT
 _f1=$(_fn '弃建|ZEC|币安ZECUSDT 07:35读数 -9.8%,未过10%线|2026-12-24'); _f2=$(_fn '弃建|ZEC|币安ZECUSDT 07:10读数 -9.8%,未过10%线|2026-12-24')
 n=$((n+1)); [ "$_f1" != 0 ] && [ "$_f2" = 0 ] && grep -q '读价时间晚于现在' "$_FT/r" || { echo "❌ log-action.sh(fix1224): 弃建备注读价时间检查,得 $_f1/$_f2"; fail=$((fail+1)); }
 rm -rf "$_FT"
+# fix1224b:连续期货换月——日线前一根是旧合约,官方前收是现价那张合约 → 用官方前收;官方是旧值/没取到/没换月照常用日线
+n=$((n+1)); python3 -W ignore -c "import sys,calendar;sys.path.insert(0,'$D');import coverage as c
+T=[calendar.timegm((2026,12,d,5,0,0)) for d in (21,22,23,24)]
+def q(sym,off):
+    c._curl=lambda u:{'chart':{'result':[{'meta':{'chartPreviousClose':off,'gmtoffset':0,'regularMarketTime':T[-1]+9000,'regularMarketPrice':87.7},'timestamp':T,'indicators':{'quote':[{'close':[90.61,93.90,90.65,87.7]}]}}]}}
+    return c.quote(sym)[1]
+assert q('BZ=F',88.45)==88.45 and q('BZ=F',93.90)==90.65 and q('BZ=F',None)==90.65 and q('BZ=F',90.65)==90.65
+assert q('NVDA',88.45)==90.65" 2>/dev/null || { echo "❌ coverage.py(fix1224b): 期货换月时前收要用同一合约"; fail=$((fail+1)); }
+# fix1224b:okx.py movers 单列股票合约(±8% 起),山寨币不进;合约分类取不到要明说
+_FT=$(mktemp -d); python3 -c "
+import json,sys
+t=lambda i,l:{'instId':i,'open24h':'100','last':str(l),'volCcy24h':'1000000','high24h':'1','low24h':'1'}
+json.dump({'data':[t('GPRO-USDT-SWAP',144),t('NVDA-USDT-SWAP',104),t('MSTR-USDT-SWAP',91),t('INIT-USDT-SWAP',135)]},open(sys.argv[1]+'/t','w'))
+json.dump({'data':[{'instId':i+'-USDT-SWAP','instCategory':k} for i,k in (('GPRO','3'),('NVDA','3'),('MSTR','3'),('INIT','1'))]},open(sys.argv[1]+'/i','w'))" "$_FT"
+_s1=$(OKX_TICKERS_JSON="$_FT/t" OKX_INST_JSON="$_FT/i" "$D/okx.py" movers --top 1 2>&1 | sed -n '/股票合约/,$p'); _s2=$(OKX_TICKERS_JSON="$_FT/t" "$D/okx.py" movers --top 1 2>&1)
+n=$((n+1)); echo "$_s1" | grep -q ':2 个' && echo "$_s1" | grep -q GPRO && echo "$_s1" | grep -q MSTR && ! echo "$_s1" | grep -qE 'INIT|NVDA' && echo "$_s2" | grep -q '没取到合约分类' || { echo "❌ okx.py(fix1224b): 股票合约没按个股线单列: $_s1"; fail=$((fail+1)); }
+rm -rf "$_FT"
 # retro1118b:near_line 不把「10%线/准入线」当读数(09:40 轮误拦 11 条),真实读数 +8.5% 仍拦
 n=$((n+1)); python3 -c "import sys;sys.path.insert(0,'$D');import topic as t
 assert t.near_line('缺诱因-未达线','tradfi','DELL +6.25%未过tradfi无诱因10%线') is None
