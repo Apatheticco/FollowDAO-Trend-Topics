@@ -1469,7 +1469,7 @@ st['topics'].append({"id":10000099999,"domain":"tradfi","title":"Samsung Electro
 json.dump(st,open(p,'w'),ensure_ascii=False)
 EOF
 # 12-24 Q35:system_edit 零拦截＋影子期 0 命中按默认删除——系统建 tradfi 窗口内改标题不再由工具拦(规则文字仍在 gates),锁定已删
-n=$((n+1)); [ "$(_tp update --id 10000099999 --rc 改样式-命名 --title '三星电子跌8.9%' --note '回归:Q35 删 system_edit 后放行')" = "0" ] || { echo "❌ Q35: system_edit 已删,系统建 tradfi 窗口内改标题不应再被工具拦"; fail=$((fail+1)); }
+n=$((n+1)); [ "$(_tp update --id 10000099999 --rc 改样式-命名 --title '三星电子跌8.9%' --note '用户点名建:回归;Q35 删 system_edit 后放行')" = "0" ] || { echo "❌ Q35: system_edit 已删,系统建 tradfi 窗口内改标题不应再被工具拦"; fail=$((fail+1)); }
 n=$((n+1)); [ "$(_tp cull --id 10000090001 --rc 反转错向 --note '回归:撤题备注带撤时标题')" = "0" ] && awk -F'\t' '$2=="cull"{print $5}' "$_V/ta.tsv" | grep -q '^『Neutron首飞推迟至2027年，RKLB收跌7.8%』' || { echo "❌ topic.py(v3.7.0): 撤题备注应以『撤时标题』开头"; fail=$((fail+1)); }
 # ⑤ downstream:挂到本题之外的符号=错标(退出 2);同名代币化股票只记录
 printf '%s' '[{"title":"Neutron delayed; RKLB closed down 7.8%.","asset_type":"tradfi","asset_types":["NTRN"],"content":"RKLB收跌7.8%"},{"title":"TSMC reports at 2 PM today; options price 4%.","asset_type":"tradfi","asset_types":["TSM"],"content":"TSM是Robinhood Chain上的台积电代币化股票,期权押注4%"}]' > "$_V/feed.json"
@@ -3628,6 +3628,43 @@ r=['上市以来新高' in (g('ANT收涨13%',['ANT','Anthropic'],ipo) or ('','')
    '上市以来新高' in (g('ANT收涨13%',['Anthropic'],ipo) or ('',''))[1]]   # 关键词只写公司名,代码从标题取
 print(all(r), r)")
 n=$((n+1)); case "$_px" in True*) ;; *) echo "❌ extreme1219[单名纯行情写近期新高]: 应全 True,得 $_px"; fail=$((fail+1));; esac
+# ── ban1225(12-25 用户定,看板 #3「Bitdeer收涨12%」):只有价格的单只股票不建、不放行、不许改成这样 ──
+_bn=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,sys,io,contextlib
+sys.path.insert(0,'.')
+with contextlib.redirect_stdout(io.StringIO()):
+  s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+f=t.pure_single_ban; R='纯行情-A定则'; E='有诱因-多源'
+bad=[f('tradfi',R,x) for x in ('Bitdeer收涨12%','BTDR收涨12%','Bloom Energy收涨18%','Lasertec盘中涨10.8%','现代汽车盘中涨13%','港股智谱盘中跌11%','AMD收涨12%，盘后再涨3%','ANT盘前涨13%')]+[f('tradfi',E,'Bitdeer收涨12%'),f('tradfi','','CoreWeave Inc.涨7.3%'),f('tradfi',R,'BTDR收涨12%','单独成题:非芯片'),f('tradfi',R,'BTDR收涨12%','新高已核:x')]
+ok=[f('tradfi',R,x) for x in ('ANT收涨13%，创上市以来新高','芯片设计软件股CDNS收跌14%、SNPS收跌11%','CDNS收跌14%、SNPS收跌11%','台股加权指数收跌3.6%','现货黄金跌3.3%','光模块股齐涨，CRDO收涨16%、AAOI收涨12%')]
+ok+=[f('tradfi',E,x) for x in ('Commerce.com获Haveli现金收购，收涨28%','ANT收涨11%，市值重回2万亿美元','日产获丰田供货收涨13%','特朗普将签芯片出口法案，A股稀土走强，盛和资源涨停')]
+ok+=[f('crypto',R,'BTC 24小时涨6.3%'),f('tradfi',R,'BTDR收涨12%','用户点名建:把这条补上')]
+print(all(bad) and not any(ok), [bool(x) for x in bad],[bool(x) for x in ok])")
+n=$((n+1)); case "$_bn" in True*) ;; *) echo "❌ ban1225[只有价格的个股不进榜]: 前组应全拦、后组应全放,得 $_bn"; fail=$((fail+1));; esac
+# ── major1225(12-25 用户定,看板 #4 BTC、#5 ZEC 并排):主流币同向纯行情 8 小时内并成一道 ──
+_MM=$(mktemp -d); echo '{"topics":[{"id":7,"status":3}]}' > "$_MM/b0.json"
+_mm=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
+import importlib.util as u,sys,io,contextlib
+sys.path.insert(0,'.')
+with contextlib.redirect_stdout(io.StringIO()):
+  s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+R='纯行情-A定则'; NOW=1800000000; H=3600
+def g(rows,T,k='',n='',rc=R,d='crypto'):
+  open('$_MM/a.tsv','w').write(''.join('\t'.join([str(int((NOW-h*H)*1000)),a,i,r,'x',x])+'\n' for h,a,i,r,x in rows))
+  return t.pure_major_merge(d,rc,T,k,n,NOW,'$_MM/b0.json','$_MM/a.tsv')
+B=(1,'create','5',R,'-→BTC 24小时涨6.3%，币安合约成交114亿美元'); Z='ZEC 24小时涨11%，币安合约成交16亿美元'
+bad=[g([B],Z,'ZEC'), g([B],'ETH 24小时涨7.5%，币安合约成交90亿美元','ETH'),
+     g([(1,'create','5',R,'-→'+Z)],'BTC 24小时涨6.3%','BTC'),
+     g([B,(0.5,'update','5','承接更新','BTC→圣诞行情：BTC 24小时涨4.1%、ZEC涨13%')],'ETH 24小时涨7.5%','ETH')]
+ok=[g([B],'ZEC 24小时跌11%','ZEC'), g([B],'SKYAI 24小时涨141%，币安合约成交5.8亿美元','SKYAI'),
+    g([(9,)+B[1:]],Z,'ZEC'), g([B,(0.5,'cull','5','x','-')],Z,'ZEC'), g([(1,'create','7',R,B[4])],Z,'ZEC'),
+    g([B],Z,'ZEC','单独成题:ZEC 另有协议事件'), g([B],Z,'ZEC',rc='有诱因-多源'), g([(1,'create','6','有诱因-多源',B[4])],Z,'ZEC'),
+    g([(1,'create','8',R,'-→SKYAI 24小时涨141%，币安合约成交5.8亿美元')],Z,'ZEC'), g([],Z,'ZEC')]
+v=t.crypto_vol_desc
+ok+=[v(R,'crypto','圣诞行情：BTC 24小时涨4.1%、ZEC涨13%','发布时数据:x')]; bad+=[v(R,'crypto','BTC 24小时涨6.3%','x'), v(R,'crypto','BTC 24小时涨4.1%、ZEC涨13%','')]
+print(all(bad) and not any(ok), [bool(x) for x in bad],[bool(x) for x in ok])")
+n=$((n+1)); case "$_mm" in True*) ;; *) echo "❌ major1225[主流币同向并题]: 前组应全拦、后组应全放,得 $_mm"; fail=$((fail+1));; esac
+rm -rf "$_MM"
 # ── retro1201b(用户「拆吧」):下游错标按原因拆细类;撞名表前缀学习放到 2 字母(HPE→HP) ──
 _DS2=$(mktemp -d)
 printf '%s\n' $'1795000000000\tCHAINFLIP\tFLP\t手工\t1\t' $'1795000000001\t比特币矿企\tBTC\t手工\t2\t' > "$_DS2/clash.tsv"

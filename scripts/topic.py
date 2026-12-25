@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('用户点名建', 'pure_single_ban'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -842,6 +842,34 @@ def pure_single_extreme(domain, rc, title, kws, note='', bars_of=None):
                     f'(12-19 用户定:只有涨跌幅、实在没法合并的,看是不是近期新高);确属不该写,--note 写「新高已核:<理由>」')
 
 
+# 单只股票的「只剩价格」子句:可选名字 + 时段词 + 涨跌X% / 报X美元
+_BARE_CL = re.compile(r'^(?P<n>[^，,、；;：:]{0,24}?)(?:(?:美股)?(?:盘前|盘后|夜盘|盘中|早盘|午后|开盘|日内|收盘|今日|一度|再度|转|再|续|收|大|暴|急|飙))*'
+                      r'(?:(?:上|下)?(?:涨|跌)(?:超|逾|约|近|幅|至|达|了)*\d+(?:\.\d+)?%|报\d[\d.,]*(?:美元|港元|元|日元|韩元)?)$')
+_EVENT_W = re.compile(r'获|因|受|据|拟|将|后|遭|被|称|推出|发布|签|收购|财报|业绩|宣布|纳入|剔除|上调|下调')
+
+
+def pure_single_ban(domain, rc, title, note=''):
+    """12-25 用户定(看板 #3「Bitdeer收涨12%」):「这种只有价格的个股,就不要放进榜单」。
+    tradfi 单只股票、标题除了涨跌幅/报价什么都没有 → 不建、不放行、也不许改成这样,不分涨幅大小和市值档。
+    出路:①查到直接原因写进标题 ②同场同向同板块两只以上并成一道 ③创近期新高/新低且标题写明(12-19 用户定,保留)。都没有 → 弃建。
+    指数、板块、金银油等宏观资产、加密币不管。看标题形态,不只看 rc(系统建的题、改题没有纯行情 rc)。
+    用户当场点名要建的,--note 写「用户点名建:<原话>」。"""
+    if (domain or '') != 'tradfi' or re.search(r'用户点名建[:：]\s*\S', note or ''):
+        return None
+    t = (title or '').strip()
+    if PURE_GROUP.search(t) or TF_INDEX.search(t) or TF_MACRO.search(t) or US_NON_EQ.search(t):
+        return None
+    ms = [_BARE_CL.match(p.strip()) for p in re.split(r'[，,、；;]', t) if p.strip()]
+    if not ms or not all(ms):
+        return None
+    names = [m.group('n').strip() for m in ms if m.group('n').strip()]
+    if len(names) > 1 or (rc != '纯行情-A定则' and names and _EVENT_W.search(names[0])):
+        return None
+    return (f'「{t}」是单只股票、标题只有价格——12-25 用户定:这种不进榜单,涨跌多大、公司多大都一样。'
+            f'先查原因,查到直接原因就写进标题;同场同向同板块有两只以上可并成一道;创近期新高/新低的把它写进标题;都没有 → '
+            f'log-action.sh note - 留档 "弃建|<标的>|<现读涨跌幅>,单只股票只有价格、没有原因|<日期>"(已在榜或待审的 → 撤,rc 缺诱因-未达线)')
+
+
 def pure_single_merge(domain, rc, title, kws, note='', now=None, b0_path=None, act_path=None):
     """12-18 用户定(看板同时挂着「AMD收涨12%」「CBRS收涨11%」「Astera Labs收涨15%」三道同场同向、没有原因的芯片单名题,
     「这种只有涨幅、没有归因的,能不能合并」,选「脚本拦下、逼合并」):tradfi 纯行情单名题建题时,同一交易日(美股按美东交易日,
@@ -902,7 +930,7 @@ def pure_single_merge(domain, rc, title, kws, note='', now=None, b0_path=None, a
     if not hits:
         return None
     return (f'同一交易日已有同向、没写原因的纯行情题在线:{"、".join(hits[:3])}——12-18 用户定:只有涨跌幅、没有归因的单名题不单独成题,'
-            f'并进那道题(update 成「X股齐涨，A涨…、B涨…」,标题至多两个数字,关键词补本标的);确属不同板块、不该放一起,--note 写「单独成题:<理由>」')
+            f'并进那道题(update 成「X股齐涨，A涨…、B涨…」,标题至多两个数字,关键词补本标的);确属不同板块、不该放一起 → 不建(12-25 用户定:只有价格的单只股票不进榜单);创近期新高/新低要单独成题的,--note 写「单独成题:<理由>」')
 
 
 def cmd_create(a, c):
@@ -964,6 +992,9 @@ def cmd_create(a, c):
         print(f'  WARN 近期新高: {_px[1]}')
     elif _px:
         block(_px[1], 'create', '-', a.rc, check='pure_single_extreme')
+    _pb = None if _px and _px[0] == 'FAIL' else pure_single_ban(a.domain, a.rc, a.title, note_of(a))
+    if _pb:
+        block(_pb, 'create', '-', a.rc, check='pure_single_ban')
     _tf = tradfi_floor(a.domain, a.title, note_of(a), a.keywords)
     if _tf:
         block(_tf, 'create', '-', a.rc, check='tradfi_floor')
@@ -982,6 +1013,9 @@ def cmd_create(a, c):
     _dw = desc_wording(getattr(a, 'desc', None))
     if _dw:
         block(_dw, 'create', '-', a.rc, check='desc_wording')
+    _mm = pure_major_merge(a.domain, a.rc, a.title, a.keywords, note_of(a))
+    if _mm:
+        block(_mm, 'create', '-', a.rc, check='pure_major_merge')
     _cv = crypto_vol_desc(a.rc, a.domain, a.title, getattr(a, 'desc', None))
     if _cv:
         block(_cv, 'create', '-', a.rc, check='crypto_vol_desc')
@@ -1126,6 +1160,10 @@ def cmd_update(a, c, status=None, act='update'):
         _dc = ds_clash(new_title or t.get('title'), kw, note_of(a))
         if _dc:
             block(_dc, act, a.id, a.rc, check='ds_clash')
+    if new_title or act == 'publish':
+        _pb = pure_single_ban(t.get('domain'), a.rc, new_title or t.get('title'), note_of(a))
+        if _pb:
+            block(_pb, act, a.id, a.rc, check='pure_single_ban')
     if new_title:
         _os = out_of_scope(t, a.rc, note_of(a), new_title=a.title)
         if _os:
@@ -1951,13 +1989,70 @@ def intraday_extreme(title, note):
             '币安 high24h/low24h);若数字其实是开盘价,改写「高开/低开X%」(retro1120 3916 把开盘涨幅写成盘中曾涨)')
 
 
+def pure_major_merge(domain, rc, title, kws='', note='', now=None, b0_path=None, act_path=None):
+    """12-25 用户定(看板 #4「BTC 24小时涨6.3%」#5「ZEC 24小时涨11%」并排):「这种情况,能不能考虑合并,比如圣诞行情BTC和ZEC涨这种」。
+    主流币(BTC/ETH,或走热点主流币线的——标题幅度没到山寨纯行情线)的纯行情题,近 8 小时内已有同方向的主流币纯行情题在线 → 拦,
+    并进那道(超 8 小时的改不动,不拦)。用户同日补充:「没有具体归因,纯行情的,考虑合并;有具体归因,就归因优先」——rc 不是纯行情的不拦。山寨币过 70% 线的单独成题,不在此列。确需分开 --note 写「单独成题:<理由>」。"""
+    if (domain or '') != 'crypto' or rc != '纯行情-A定则' or re.search(r'单独成题[:：]\s*\S', note or ''):
+        return None
+    import lint as _lt
+
+    def main_coin(t, k):
+        if _lt.major_line(t, k):
+            return True
+        xs = [float(x) for x in re.findall(r'(?:涨|跌)(\d+(?:\.\d+)?)%', t or '')]
+        return bool(xs) and max(xs) < CRYPTO_LINE
+    ks = kws if isinstance(kws, str) else ','.join(kws or [])
+    me = _dir(title or '')
+    if not me or not main_coin(title, ks):
+        return None
+    now = now if now is not None else time.time()
+    rcs, culled = {}, set()
+    try:
+        for ln in open(act_path or os.environ.get('ACTIONS') or os.path.join(D, 'actions.tsv'), encoding='utf-8'):
+            f = ln.rstrip('\n').split('\t')
+            if len(f) < 4:
+                continue
+            if f[1] == 'create':
+                rcs[f[2]] = (f[3], f[5].split('→', 1)[-1] if len(f) > 5 else '', f[0])
+            elif f[1] in ('cull', 'cull-batch'):
+                culled.add(f[2])
+            elif f[1] == 'restore':
+                culled.discard(f[2])
+            elif f[1] == 'update' and f[2] in rcs and len(f) > 5 and '→' in f[5]:
+                rcs[f[2]] = (rcs[f[2]][0], f[5].split('→', 1)[-1], rcs[f[2]][2])
+    except OSError:
+        return None
+    # 同一轮里刚建的题还不在 b0-latest.json——直接按台账认,不读 B0;看板上被别人撤掉的由 B0 状态排除
+    gone = set()
+    try:
+        tops = json.load(open(b0_path or os.environ.get('B0JSON') or os.path.join(D, 'b0-latest.json'), encoding='utf-8'))
+        gone = {str(o.get('id')) for o in (tops.get('topics', []) if isinstance(tops, dict) else tops) if o.get('status') == 3}
+    except Exception:
+        pass
+    hits = []
+    for tid, (r, ot, ts) in rcs.items():
+        if r != '纯行情-A定则' or tid in culled or tid in gone or not re.fullmatch(r'\d+', tid) or not ts.isdigit():
+            continue
+        if not 0 <= now * 1000 - int(ts) <= 8 * 3600 * 1000 or not re.search(r'24小时', ot):
+            continue
+        if _dir(ot) != me or not main_coin(ot, ''):
+            continue
+        hits.append(f'{tid}「{ot}」')
+    if not hits:
+        return None
+    return (f'近 8 小时已有同向的主流币纯行情题:{"、".join(hits[-2:])}——12-25 用户定:主流币普涨普跌、没有具体原因的合成一道,不各挂一条;有具体原因的归因优先。先查本币有没有自己的原因:有 → 写进标题、换有诱因的 rc 单独建;没有 → '
+            f'改那道题:「[行情名：]BTC 24小时涨X%、ZEC涨Y%」(至多两个数字,数字都用现读;行情名如「圣诞行情」须有媒体这么写、只作时段标签),关键词补本币;'
+            f'确需分开 --note 写「单独成题:<理由>」')
+
+
 def crypto_vol_desc(rc, domain, title, desc):
     """11-21 用户定 C:crypto 纯行情「24小时涨跌X%」题,标题带「币安合约成交X亿美元」,并用 --desc 补市值与背景
     (desc 实测前台详情页标题下显示、英文自动翻译;改题接口不收 desc,只写建题时的数字)。BTC/ETH 关口新低题不在此列。"""
     if rc != '纯行情-A定则' or (domain or '') != 'crypto' or not re.search(r'24小时(?:涨|跌)\d', title or ''):
         return None
     miss = []
-    if '成交' not in (title or ''):
+    if '成交' not in (title or '') and len(re.findall(r'(?:涨|跌)\d+(?:\.\d+)?%', title or '')) < 2:   # 12-25 并题写不下成交额,放 desc
         miss.append('标题带「币安合约成交X亿美元」(pct.py bn 末尾给的数)')
     if not (desc or '').strip():
         miss.append('--desc 写一段:现价、24h 涨跌、币安合约成交额、CoinGecko 市值、同期大盘背景(只写此刻数字,开头写「发布时数据:」)')

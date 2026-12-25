@@ -864,6 +864,8 @@ def main():
         print(f'{mark} {kind} {sym} → {v} {ref}' if kind == '突发' else f'{mark} {kind} {sym} {x:+.1f}% → {v} {ref}')
     if n_m:
         print('   处置:逐条 topic.py create 建,或 log-action.sh note - 留档 "弃建|<标的>|<原因>|<日期>",重跑到 漏=0')
+        if any(o[0] in ('股', '大盘股') and o[3] == '漏' for o in out):
+            print('   个股行:先查原因,查到才建;只有涨跌幅的单只股票不进榜单(12-25 用户定)——没原因、没有同板块同向可并、也没创近期新高/新低 → 写弃建,带现读涨跌幅')
         if any(o[0] == '突发' and o[3] == '漏' for o in out):
             print('   突发行:按 gates 双要素判;不建就写 "弃建|<event_key>|<原因,如价格未过线/非看板范围>|<日期>"')
     if NEWS_NOTE:
