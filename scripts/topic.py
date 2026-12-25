@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -91,8 +91,6 @@ def log_waivers(a, act, tid):
     for w, chk in WAIVERS:
         if w in n and WAIVER_APPLIES.get(chk, lambda _a: True)(a):
             hit(chk, '豁免', act, tid, a.rc)
-    if getattr(a, 'force_system_edit', False):
-        hit('system_edit', '豁免', act, tid, a.rc)
 
 
 # 批量预检(11-10 架构 review):`topic.py check <文件>` 逐条以 TOPIC_COLLECT=1 + --dry 跑——拦截不退出、攒起来一次列全,
@@ -349,6 +347,19 @@ def premarket_denom(domain, pcts, note='', ref=None):
 
 
 PAIR_QUOTE = re.compile(r'同句[:：]\s*\S{6,}')
+HACK_WORD = re.compile(r'被盗|被黑|遭攻击|黑客|失窃|盗币|盗取')
+HACK_UP_OK = re.compile(r'反向已核[:：]\s*\S.{5,}')
+
+
+def hack_up_pair(title, note):
+    """retro1224(12-24 23:00 复审挑战成立 14962):「XCN疑被盗1700万美元，Upbit价格涨129%」——利空事件与上涨并列,
+    读者读成「被盗导致上涨」;实为 Upbit 暂停充提后的韩国溢价(全球价只 +7%)。被盗/遭攻击类标题配「涨X%」时,
+    备注须写「反向已核:<上涨的真实原因+源>」,并把原因写进标题(如「暂停充提后溢价」)或改用全球价;否则拦。"""
+    t = title or ''
+    if HACK_WORD.search(t) and re.search(r'涨\d', t) and not HACK_UP_OK.search(note or ''):
+        return (f'利空事件配上涨:{title}——被盗/遭攻击与「涨X%」并列会被读成「被盗导致上涨」;'
+                f'先查上涨真因(暂停充提后溢价/空头回补等),写进标题或改用全球价,备注写「反向已核:<原因+源>」')
+    return None
 ETF_LEAD = re.compile(r'(ETF|(?<![A-Z])(SOXX|SMH|QQQ|SPY|DIA|XLK|XLF|XLE|ARKK|IWM|KWEB|IBIT)(?![A-Z])).*(领涨|领跌)')
 MEMBER_QUOTE = re.compile(r'成分已核[:：]\s*\S{4,}')
 
@@ -414,6 +425,9 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     _of = old_factor_sector(domain, rc, title, note)
     if _of:
         block(_of, act, tid, rc, check='old_factor_sector')
+    _hu = hack_up_pair(title, note)
+    if _hu:
+        block(_hu, act, tid, rc, check='hack_up_pair')
     if any(g == '并列暗示因果' for _, g, _, _ in res) and not PAIR_QUOTE.search(note or ''):
         block(f'并列暗示因果:{title}——诱因后并列的第二个标的,备注须写「同句:<源里说它也因此而动的原文>」,否则拆开或删掉并列半句',
               act, tid, rc, check='pair_causal')
@@ -1116,12 +1130,8 @@ def cmd_update(a, c, status=None, act='update'):
         _os = out_of_scope(t, a.rc, note_of(a), new_title=a.title)
         if _os:
             block(_os, act, a.id, a.rc, check='out_of_scope')
-        import ledger
-        mine = ledger.created_ids()
-        if t.get('domain') == 'tradfi' and str(a.id) not in mine and (t.get('closed_ts') or 0) > _now() \
-                and not a.force_system_edit:
-            block(f'{a.id} 是系统建 tradfi 题且还在窗口内:改标题会被系统刷回(10-01/10-09 实测)。'
-                  f'内容错→topic.py cull;措辞差→不动;确要改加 --force-system-edit', act, a.id, a.rc, check='system_edit')
+        # 12-24 Q35:system_edit(系统建 tradfi 窗口内改标题拦)零拦截满 30 天＋影子期 14 天 0 命中,到期按默认删除;
+        #   规则文字(gates 闸:系统建过闸「窗口内只撤不改」)不变,--force-system-edit 保留为无效参数免旧命令报错
         lint_and_pct(new_title, t.get('domain', 'crypto'), getattr(a, 'pct', None), act, a.id, a.rc, note_of(a))
         _ut = us_ticker_missing(t.get('domain'), new_title, getattr(a, 'keywords', None) or t.get('keywords'), note_of(a))
         if _ut:

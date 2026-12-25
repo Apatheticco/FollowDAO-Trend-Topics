@@ -1468,7 +1468,8 @@ p=sys.argv[1]; st=json.load(open(p))
 st['topics'].append({"id":10000099999,"domain":"tradfi","title":"Samsung Electronics跌8.9%","keywords":"005930.KS","status":0,"created_at":time.strftime('%Y-%m-%d %H:%M:%S'),"closed_ts":int(time.time()*1000)+3600000})
 json.dump(st,open(p,'w'),ensure_ascii=False)
 EOF
-n=$((n+1)); [ "$(_tp update --id 10000099999 --rc 改样式-命名 --title '三星电子跌8.9%' --note '回归:系统建窗口内改标题应拦')" != "0" ] || { echo "❌ topic.py(v3.7.0): 系统建 tradfi 窗口内改标题应拦(会被刷回)"; fail=$((fail+1)); }
+# 12-24 Q35:system_edit 零拦截＋影子期 0 命中按默认删除——系统建 tradfi 窗口内改标题不再由工具拦(规则文字仍在 gates),锁定已删
+n=$((n+1)); [ "$(_tp update --id 10000099999 --rc 改样式-命名 --title '三星电子跌8.9%' --note '回归:Q35 删 system_edit 后放行')" = "0" ] || { echo "❌ Q35: system_edit 已删,系统建 tradfi 窗口内改标题不应再被工具拦"; fail=$((fail+1)); }
 n=$((n+1)); [ "$(_tp cull --id 10000090001 --rc 反转错向 --note '回归:撤题备注带撤时标题')" = "0" ] && awk -F'\t' '$2=="cull"{print $5}' "$_V/ta.tsv" | grep -q '^『Neutron首飞推迟至2027年，RKLB收跌7.8%』' || { echo "❌ topic.py(v3.7.0): 撤题备注应以『撤时标题』开头"; fail=$((fail+1)); }
 # ⑤ downstream:挂到本题之外的符号=错标(退出 2);同名代币化股票只记录
 printf '%s' '[{"title":"Neutron delayed; RKLB closed down 7.8%.","asset_type":"tradfi","asset_types":["NTRN"],"content":"RKLB收跌7.8%"},{"title":"TSMC reports at 2 PM today; options price 4%.","asset_type":"tradfi","asset_types":["TSM"],"content":"TSM是Robinhood Chain上的台积电代币化股票,期权押注4%"}]' > "$_V/feed.json"
@@ -1839,7 +1840,9 @@ assert ok and err.startswith('R2'), err
 fs=glob.glob(os.path.join(T,'lark-pending','*-partial.json')); assert len(fs)==1, fs
 p=json.load(open(fs[0])); assert p['threads']==['r2'] and p['thread_idx']==[2] and p['reply_to']=='om_main', p
 fail_r2[0]=False; calls.clear()
-assert lp.cmd_retry([])==0
+import contextlib,io; _out=io.StringIO()   # 12-25:假数据的「✔ retry 补发 7-round」别漏到终验输出——多轮报告误当成真补发
+with contextlib.redirect_stdout(_out): _rc=lp.cmd_retry([])
+assert _rc==0 and 'retry 补发 7-round' in _out.getvalue(), (_rc,_out.getvalue())
 assert not glob.glob(os.path.join(T,'lark-pending','*.json'))
 assert len(calls)==1 and '+messages-reply' in calls[0] and calls[0][calls[0].index('--message-id')+1]=='om_main' and calls[0][calls[0].index('--idempotency-key')+1]=='ts-7-round-r2', calls
 EOF
@@ -3286,6 +3289,17 @@ c=t.macro_reaction('特朗普称暂无立即打击伊朗计划，WTI原油日内
 d=t.norm_kw('[\"PCE\",') == [] and t.norm_kw('[\"PCE\",\"美债\"]') == ['PCE','美债'] and 'keywords_format' not in open('topic.py',encoding='utf-8').read().replace('删除 keywords_format','')
 print(a,b,c,d)")
 n=$((n+1)); [ "$_mr" = "True True True True" ] || { echo "❌ retro1223[宏观数据题市场读数须核反应/keywords_format已删]: 得 $_mr"; fail=$((fail+1)); }
+# ── retro1224:被盗/遭攻击类利空事件配「涨X%」须备注「反向已核:」(14962 XCN 被盗+Upbit 涨129% 实为暂停充提溢价,复审挑战成立);Q35 删 system_edit ──
+_hu=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+a=t.hack_up_pair('XCN疑被盗1700万美元，Upbit价格涨129%','') is not None
+b=t.hack_up_pair('XCN疑被盗1700万美元，Upbit暂停充提后溢价涨129%','反向已核:Upbit 暂停 XCN 充提,market_event 标全球价差') is None
+c=t.hack_up_pair('TAC跨链桥被盗约497万美元，TAC币24小时跌35%','') is None and t.hack_up_pair('BTC 24小时涨6.3%，币安合约成交114亿美元','') is None
+src=open('topic.py',encoding='utf-8').read()
+d=\"check='system_edit'\" not in src and \"hit('system_edit'\" not in src
+print(a,b,c,d)")
+n=$((n+1)); [ "$_hu" = "True True True True" ] || { echo "❌ retro1224[被盗配上涨须反向已核/system_edit已删]: 得 $_hu"; fail=$((fail+1)); }
 # ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(crypto 线上下 3pp/10% 线上 1pp 内)须先复测;12-09 线 50→60,用例读数随之上移 ──
 _nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
