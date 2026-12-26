@@ -3749,6 +3749,24 @@ python3 -c 'import os,sys; t=os.path.getmtime(sys.argv[1])-60; [os.utime(f,(t,t)
 _r1=$(python3 "$D/lark-push.py" render 1788399480000 --fixture "$_LT/fx" 2>/dev/null | grep -m1 '· .*复审')
 n=$((n+1)); [ -n "$_r0" ] && [ "$_r0" = "$_r1" ] || { echo "❌ packet1205: 送审包不应改变复审判定,前「$_r0」后「$_r1」"; fail=$((fail+1)); }
 rm -rf "$_LT"
+# head1226(12-26 用户定,盲审 W52 第 16、9 题):头部发言人观点题按缺价格腿/灌水撤要拦(topic.py 与 b0-cull 同判);撤题备注一律以『当时标题』开头(含 -T)
+_LT=$(mktemp -d)
+printf '{"topics":[{"id":99061,"domain":"crypto","title":"「大空头」Michael Burry拟择机做空Anthropic","keywords":"ANT","status":1,"created_at":"%s","closed_ts":%s},{"id":99062,"domain":"tradfi","title":"Oracle算力集群获高价承租，ORCL涨4.4%%","keywords":"ORCL","status":1,"created_at":"%s","closed_ts":%s}]}' "$(date '+%F %T')" "$(( $(date +%s)000 + 80000000 ))" "$(date '+%F %T')" "$(( $(date +%s)000 + 80000000 ))" > "$_LT/c.json"
+_hc(){ CONSOLE_FAKE="$_LT/c.json" ACTIONS="$_LT/a.tsv" SNAPSHOTS="$_LT/s.tsv" REJ="$_LT/r.tsv" UNLOGGED="$_LT/u.tsv" CHECK_HITS="$_LT/h.tsv" python3 -W ignore "$D/topic.py" cull "$@" 2>&1; }
+_h1=$(_hc --id 99061 --rc 缺价格腿 --note '标题无价格腿' --dry)
+n=$((n+1)); printf '%s' "$_h1" | grep -q '头部发言人「Burry」' || { echo "❌ head1226①: Burry 观点题按缺价格腿撤应拦,得 $(printf '%s' "$_h1" | tail -2)"; fail=$((fail+1)); }
+_h2=$(cd "$D" && python3 -W ignore -c "
+import lint; f=lint.head_speaker_cull
+print(f('缺价格腿','Burry做空','非头部观点:只是提到名字') is None, f('重复-同标的','Hayes：加密黄金各半') is None, f('缺价格腿','CZECH央行加息') is None, f('灌水-KOL观点','CZ：牛市未完') is not None)")
+n=$((n+1)); [ "$_h2" = "True True True True" ] || { echo "❌ head1226②[豁免/重复放行/不误伤/CZ拦]: 得 $_h2"; fail=$((fail+1)); }
+_h3=$(B0JSON="$_LT/c.json" python3 -W ignore "$D/b0-cull.py" --rc 缺价格腿 --note '测试' --dry 99061 2>&1)
+n=$((n+1)); printf '%s' "$_h3" | grep -q '头部发言人观点题' || { echo "❌ head1226③: b0-cull 机械撤也应拦头部发言人,得 $(printf '%s' "$_h3" | tail -2)"; fail=$((fail+1)); }
+_h4=$(_hc --id 99062 --rc 归因-借源造因 -T '闸:归因三问|实测单一社媒源|落此因=因果无源')
+n=$((n+1)); awk -F'\t' '$2=="cull"&&$3=="99062"{print $5}' "$_LT/a.tsv" 2>/dev/null | grep -q '『Oracle算力集群获高价承租，ORCL涨4.4%』' && [ "$(cd "$D" && ACTIONS="$_LT/a.tsv" python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('b','blind-audit.py');m=u.module_from_spec(s);s.loader.exec_module(m);m.ACT='$_LT/a.tsv'
+print(m.my_culls(True)['99062'][1])")" = 'Oracle算力集群获高价承租，ORCL涨4.4%' ] || { echo "❌ head1226④: -T 撤题备注应带当时标题且盲审读得到,得 $(printf '%s' "$_h4" | tail -2)"; fail=$((fail+1)); }
+rm -rf "$_LT"
 # relabel1226(12-26 周报 W52):周报改判只改题库答案,不动盲审原始作答
 if [ -f "$D/eval-build.py" ]; then
 _LT=$(mktemp -d); mkdir "$_LT/b"; printf '{"week":"2026-W51","items":[{"n":1,"id":"77","domain":"tradfi","title":"X跌5%%","prod":"撤"}]}' > "$_LT/b/2026-W51.json"

@@ -105,7 +105,7 @@ def review_cases():
     for r in rows:
         tid = str(r[2])
         if r[1] == 'cull':
-            m = re.match(r'\s*『([^』]+)』', r[4] or '')
+            m = re.match(r'\s*(?:判据=)?\s*『([^』]+)』', r[4] or '')
             last_cull[tid] = (r[0], r[3], m.group(1).strip() if m else None)
         elif r[1] == 'restore' and r[3] in ('复审员挑战', '用户点名') and tid in last_cull and last_cull[tid][2]:
             k, dom = kw.get(tid, ('', 'tradfi' if len(tid) >= 11 else 'crypto'))

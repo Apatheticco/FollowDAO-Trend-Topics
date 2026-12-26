@@ -167,7 +167,7 @@ def _blind_ctx():
         cull = {}
         for r in ledger.rows():
             if r[1] == 'cull' and r[2] not in ('-', ''):
-                m = re.match(r'\s*『([^』]+)』', r[4] or '')
+                m = re.match(r'\s*(?:判据=)?\s*『([^』]+)』', r[4] or '')
                 cull[str(r[2])] = (r[3], m.group(1).strip() if m else None)
         _BC.update(cull=cull, bd=_p('BLIND_DIR', 'blind'), samples={}, ctx=_blind_context_rcs())
     return _BC

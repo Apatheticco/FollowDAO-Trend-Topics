@@ -74,6 +74,16 @@ HARD_EVENT = re.compile(r'停运|关停|停止运营|清算|被盗|遭盗|盗走
                         # 11-07 周报通读:13906「FinCEN切断MEXC美国金融接入」被⑥列成灌水-产品公告——监管/执法动作是 gates 例外二的硬事件
                         r'|FinCEN|OFAC|\bSEC\b|CFTC|司法部|财政部|美联储|央行|监管|制裁|切断|禁令|禁止|罚款|罚单|吊销|牌照|执照|执法|查封|冻结|和解|指控|立案'
                         r'|(上线|上架|登陆|上币)\s*(Upbit|Coinbase|币安|Binance|Robinhood|OKX|Bithumb)|(Upbit|Coinbase|币安|Binance|Robinhood|OKX|Bithumb)\s*(上线|上架|将上线)', re.I)
+# 12-26 用户定(盲审 W52 第 16 题 14906 Burry、12-25 14977 Hayes,一周两次按「缺价格腿」误撤):头部发言人观点题不要求价格腿和当下标的。
+#   名单=gates 闸:A闸「观点题准入」『留』行点名的人,改名单两处同步
+HEAD_SPEAKER = re.compile(r'Hayes|海耶斯|(?<![A-Za-z])CZ(?![A-Za-z])|赵长鹏|Burry|伯里|Saylor|塞勒|Cramer|克莱默', re.I)
+HEAD_CULL_RC = {'缺价格腿', '缺诱因-未达线', '灌水-KOL观点', '灌水-产品公告', '跳过-待人裁'}
+def head_speaker_cull(rc, title, note=''):
+    m = HEAD_SPEAKER.search(title or '')
+    if rc not in HEAD_CULL_RC or not m or re.search(r'非头部观点[:：]\s*\S{4,}', note or ''):
+        return None
+    return (f'标题里有头部发言人「{m.group(0)}」:这类观点题不要求价格腿、也不要求当下有标的,该留(gates 闸:A闸「三类豁免」表;14906、14977 一周误撤两次);'
+            f'确有别的理由(查无出处、重复、只是提到名字)→ 换对应撤因,或备注写「非头部观点:<理由>」')
 PARTNER = re.compile(r'联手|携手|合作|牵手|集成|接入|入股|收购|并购')
 def hard_event(title):
     m = HARD_EVENT.search(title or '')

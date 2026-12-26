@@ -38,6 +38,20 @@ def _preview_guard(ids, rc, note):
     return [(i,title.get(str(i),'')) for i in ids if lint.preview_misfiled(rc, title.get(str(i),''))]
 
 
+def _head_guard(ids, rc):
+    """12-26 用户定:头部发言人观点题不得机械撤(判据=lint.head_speaker_cull)。"""
+    import json, sys as _sys
+    _sys.path.insert(0, os.path.expanduser('~/.trend-scout'))
+    import lint
+    try:
+        d=json.load(open(os.environ.get('B0JSON') or os.path.expanduser('~/.trend-scout/b0-latest.json')))
+        rows=d if isinstance(d,list) else (d.get('topics') or [])
+    except Exception:
+        return []
+    title={str(x.get('id')):(x.get('title') or x.get('original_title') or '') for x in rows}
+    return [i for i in ids if lint.head_speaker_cull(rc, title.get(str(i),''))]
+
+
 def _meme_guard(ids, rc):
     """返回需要人工判的 id 列表(crypto 小币 + rc 不在三类内)。查不到题目信息的按保守=需人工判。"""
     import re
@@ -77,6 +91,12 @@ def main():
               f'不过就用 topic.py cull --rc 预告题-准入不过 逐条撤(确非预告:备注写「非预告:<理由>」)')
         for i,t in _pv: print(f'   ✋ {i} {t[:40]}')
         ids=[i for i in ids if i not in {x for x,_ in _pv}]
+    _hs=_head_guard(ids, rc)
+    if _hs:
+        print(f'🚨 12-26 用户定:以下 {len(_hs)} 条是头部发言人观点题,该留、不得机械撤(gates 闸:A闸「三类豁免」表);确有别的理由用 topic.py cull 逐条撤')
+        for i in _hs: print(f'   ✋ {i}')
+        ids=[i for i in ids if i not in _hs]
+        if not ids: raise SystemExit(1)
     blocked=_meme_guard(ids, rc)
     if blocked:
         print(f'🚨 v2.9.7 meme铁律(v3.1.0 机械撤路径补齐):以下 {len(blocked)} 条是 crypto 小市值/meme 题,'

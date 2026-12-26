@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('用户点名建', 'pure_single_ban'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('用户点名建', 'pure_single_ban'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -2224,6 +2224,7 @@ def cmd_cull(a, c):
         print(_fx)
     print(f'  现标题:「{t.get("title")}」')   # 周报 W49:撤前回显看板现标题,撤因码按它判
     for _nk, _nf in (('cull_title_drift', lambda: cull_title_drift(t, _cn)), ('megacap_cull', lambda: megacap_cull(a.rc, t, _cn)),
+                     ('head_speaker_cull', lambda: __import__('lint').head_speaker_cull(a.rc, t.get('title'), _cn)),
                      ('default_hard_event', lambda: default_cull_hard_event(a.rc, t, _cn)),
                      ('near_line', lambda: near_line(a.rc, t.get('domain'), _cn, t.get('title'))), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
                      ('reversal_near_line', lambda: reversal_near_line(a.rc, _cn)),
@@ -2233,8 +2234,12 @@ def cmd_cull(a, c):
         if _nl:
             # 11-07 复盘:原先只计数不进 actions-rejected,复审员按台账核「被哪道闸拦」时查不到(10000003544 跨交易日闸)——改走 block 留痕
             block(_nl, 'cull', a.id, a.rc, check=_nk)
-    if (t.get('title') or '') and t['title'] not in (a.note or '') and not a.T:
-        a.note = CULL_RC_PREFIX_NOTE.format(t['title']) + a.note    # 撤时的标题进备注:撤后系统还会改写已隐藏题的标题(10-14/10-15 三例)
+    # 12-26 盲审 W52 第 9 题(10000004453):备注没以『现标题』开头或走 -T 时原来不补,盲审抽样取不到撤时题面、拿系统改写后的标题出题
+    if (t.get('title') or '') and not re.match(r'\s*『' + re.escape(t['title']) + '』', (a.T or a.note or '')):
+        if a.T:
+            a.T = CULL_RC_PREFIX_NOTE.format(t['title'].replace('|', '｜')) + a.T   # -T 按 | 分三段
+        else:
+            a.note = CULL_RC_PREFIX_NOTE.format(t['title']) + (a.note or '')    # 撤时的标题进备注:撤后系统还会改写已隐藏题的标题(10-14/10-15 三例)
     b0 = tmp_b0(t)
     try:
         largs = la_args('cull', a.id, a.rc, a)

@@ -39,7 +39,7 @@ def my_culls(with_title=False):
         for ln in open(ACT, encoding='utf-8'):
             c = ln.rstrip('\n').split('\t')
             if len(c) >= 4 and c[1] == 'cull' and c[2] not in ('-', ''):
-                m = re.match(r'\s*『([^』]+)』', c[4] if len(c) > 4 else '')
+                m = re.match(r'\s*(?:判据=)?\s*『([^』]+)』', c[4] if len(c) > 4 else '')
                 out[c[2]] = (c[3], m.group(1).strip() if m else None) if with_title else c[3]
     except FileNotFoundError:
         pass
