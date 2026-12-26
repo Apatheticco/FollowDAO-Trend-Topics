@@ -9,7 +9,7 @@
 
 顺序(每条写操作):
   1. 预检:标题机械闸(lint.py,FAIL 拦)·--pct 涨跌幅核对(pct.py)·keywords 格式(字符串、≤4 个)·
-     系统建 tradfi 题窗口内改标题拦(会被系统刷回,10-01 实测)·log-action.sh 全部闸(LA_CHECK=1,只校验不落账)
+     (系统建 tradfi 题窗口内改标题会被系统刷回,工具 12-24 起不拦、靠自觉)·log-action.sh 全部闸(LA_CHECK=1,只校验不落账)
      任一不过 → 不碰看板,拦截照样进 actions-rejected.tsv(周报 ⑥ 数得到)
   2. 写看板(console-mcp,失败 → 不落账,退出)
   3. 立刻落账(建题用真实 id;落账失败 → 写进 actions-unlogged.tsv,checklist verify 不放行)
@@ -24,7 +24,7 @@
   topic.py restore --id ID --rc RC (--note N | -T ...) [--dry]
   topic.py get     --id ID [--lang en]
   topic.py check   <文件|->       批量预检(11-10):每行一条上面的命令,逐条 --dry 跑完全部检查,一次列全每条被拦的原因;不写看板不落账
-  共用:tradfi 标题含「盘中」自动 event.sh add 收盘复查(v3.7.1,TOPIC_NO_REVIEW=1 关);--no-downstream 跳过下游回读;--force-system-edit 明知会被刷回仍改系统建 tradfi 窗口内标题
+  共用:tradfi 标题含「盘中」自动 event.sh add 收盘复查(v3.7.1,TOPIC_NO_REVIEW=1 关);--no-downstream 跳过下游回读;--force-system-edit 无效参数(system_edit 12-24 已删),留着免旧命令报错
 注入(回归):CONSOLE_FAKE(见 console.py)+ ACTIONS/SNAPSHOTS/REJ/UNLOGGED/CHECK_HITS(v3.7.22 检查计数);DOWNSTREAM_* 见 downstream.py。
 """
 import argparse, json, os, re, subprocess, sys, tempfile, time
@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('用户点名建', 'pure_single_ban'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('用户点名建', 'pure_single_ban'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -347,7 +347,7 @@ def premarket_denom(domain, pcts, note='', ref=None):
 
 
 PAIR_QUOTE = re.compile(r'同句[:：]\s*\S{6,}')
-HACK_WORD = re.compile(r'被盗|被黑|遭攻击|黑客|失窃|盗币|盗取')
+HACK_WORD = re.compile(r'被盗|遭盗|盗走|被黑|遭攻击|黑客|失窃|盗币|盗取')
 HACK_UP_OK = re.compile(r'反向已核[:：]\s*\S.{5,}')
 
 
@@ -359,6 +359,25 @@ def hack_up_pair(title, note):
     if HACK_WORD.search(t) and re.search(r'涨\d', t) and not HACK_UP_OK.search(note or ''):
         return (f'利空事件配上涨:{title}——被盗/遭攻击与「涨X%」并列会被读成「被盗导致上涨」;'
                 f'先查上涨真因(暂停充提后溢价/空头回补等),写进标题或改用全球价,备注写「反向已核:<原因+源>」')
+    return None
+
+
+HACK_DOWN_OK = re.compile(r'因果已核[:：]\s*\S.{5,}')
+
+
+def hack_weak_down(title, note):
+    """retro1225(12-25 23:00 复审挑战成立 14985):「Coinbase遭盗8000万美元，链上COIN跌3.1%」——被盗与小幅下跌并列,
+    读者读成「被盗导致下跌」,但源(CoinDesk/WuBlockchain)只报被盗与资金安全、无一句写 COIN 因此跌,且休市下的链上
+    代理价口径不稳(HL -3.1%/OKX -1.8%/较收盘 -2.0%)。hack_up_pair 只拦「涨」,同类「小跌」漏过。
+    被盗/遭攻击类标题配「跌X%」且 X<5 时,备注须写「因果已核:<源里写明价格因此而动的原句>」;贴不出就去掉价格腿
+    (crypto 硬事件不要求价格腿)。跌幅 ≥5% 的(如被盗代币跌35%)不拦。"""
+    t = title or ''
+    if not HACK_WORD.search(t) or HACK_DOWN_OK.search(note or ''):
+        return None
+    downs = [float(x) for x in re.findall(r'跌(\d+(?:\.\d+)?)%', t)]
+    if downs and max(downs) < 5:
+        return (f'利空事件配小幅下跌:{title}——被盗/遭攻击与「跌{max(downs):g}%」并列会被读成「被盗导致下跌」;'
+                f'备注贴出源里写明价格因此而动的原句「因果已核:<原句+源>」,贴不出就去掉价格腿(crypto 硬事件不要求价格腿)')
     return None
 ETF_LEAD = re.compile(r'(ETF|(?<![A-Z])(SOXX|SMH|QQQ|SPY|DIA|XLK|XLF|XLE|ARKK|IWM|KWEB|IBIT)(?![A-Z])).*(领涨|领跌)')
 MEMBER_QUOTE = re.compile(r'成分已核[:：]\s*\S{4,}')
@@ -428,6 +447,9 @@ def lint_and_pct(title, domain, pcts, act, tid, rc, note=''):
     _hu = hack_up_pair(title, note)
     if _hu:
         block(_hu, act, tid, rc, check='hack_up_pair')
+    _hd = hack_weak_down(title, note)
+    if _hd:
+        block(_hd, act, tid, rc, check='hack_weak_down')
     if any(g == '并列暗示因果' for _, g, _, _ in res) and not PAIR_QUOTE.search(note or ''):
         block(f'并列暗示因果:{title}——诱因后并列的第二个标的,备注须写「同句:<源里说它也因此而动的原文>」,否则拆开或删掉并列半句',
               act, tid, rc, check='pair_causal')
@@ -1160,7 +1182,7 @@ def cmd_update(a, c, status=None, act='update'):
         _dc = ds_clash(new_title or t.get('title'), kw, note_of(a))
         if _dc:
             block(_dc, act, a.id, a.rc, check='ds_clash')
-    if new_title or act == 'publish':
+    if new_title or act in ('publish', 'restore'):   # 12-26 周报 W52:恢复上线原来不过这道闸
         _pb = pure_single_ban(t.get('domain'), a.rc, new_title or t.get('title'), note_of(a))
         if _pb:
             block(_pb, act, a.id, a.rc, check='pure_single_ban')
@@ -1269,10 +1291,12 @@ def cmd_update(a, c, status=None, act='update'):
 NEAR_LINE_RC = {'缺诱因-未达线', '已证伪'}
 
 
-def near_line(rc, domain, note):
+def near_line(rc, domain, note, title=None):
     """10-17 复盘(EPIC 13320):24h 读数 +28.6% 距 ±30% 线 1.4pp 未复测就撤,1 分钟后 +32.9% 又恢复。
     撤因是「幅度不够」类时,备注里任一涨跌幅落在准入线 ±3pp 内,备注须写明「复测」(两次读数),否则拦。"""
     if rc not in NEAR_LINE_RC:
+        return None
+    if title and pure_single_ban(domain, rc, title, note):   # 12-26 周报 W52:只有价格的单只股票一律撤,幅度过不过线都一样,不用复测
         return None
     line = 10.0 if (domain or '') == 'tradfi' else CRYPTO_LINE
     for m in re.finditer(r'(?<![±\d.])([+-]?\d+(?:\.\d+)?)%', note or ''):   # 10-19:不把「±10%」这类阈值写法当读数
@@ -2201,7 +2225,7 @@ def cmd_cull(a, c):
     print(f'  现标题:「{t.get("title")}」')   # 周报 W49:撤前回显看板现标题,撤因码按它判
     for _nk, _nf in (('cull_title_drift', lambda: cull_title_drift(t, _cn)), ('megacap_cull', lambda: megacap_cull(a.rc, t, _cn)),
                      ('default_hard_event', lambda: default_cull_hard_event(a.rc, t, _cn)),
-                     ('near_line', lambda: near_line(a.rc, t.get('domain'), _cn)), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
+                     ('near_line', lambda: near_line(a.rc, t.get('domain'), _cn, t.get('title'))), ('meme_rc', lambda: meme_rc(a.rc, _cn)),
                      ('reversal_near_line', lambda: reversal_near_line(a.rc, _cn)),
                      ('dup_target', lambda: dup_target(a.rc, _cn, a.id, c.get)),
                      ('cross_day_dup', lambda: cross_day_dup(a.rc, _cn, t, c.get))):

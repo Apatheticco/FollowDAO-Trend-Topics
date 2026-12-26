@@ -47,7 +47,8 @@ def main():
     while i<len(a):
         if a[i]=='--out': out=a[i+1]; i+=2
         elif a[i]=='--status': status=int(a[i+1]); i+=2
-        else: dates.append(a[i]); i+=1
+        elif re.fullmatch(r'\d{4}-\d\d-\d\d',a[i]): dates.append(a[i]); i+=1
+        else: raise SystemExit(f"🚨 不认识的参数 {a[i]!r}:只收 YYYY-MM-DD / --status N / --out 文件(12-26:--help 被当成日期,把 b0-latest.json 写成 0 条)")
     start=dates[0] if dates else (today-datetime.timedelta(days=3)).isoformat()   # 默认近 3 天:48h 窗口题闸需要 >48h 的在线题在视野内(昨天~今天按定义拉不到)
     end=dates[1] if len(dates)>1 else today.isoformat()
     url,headers=cfg()

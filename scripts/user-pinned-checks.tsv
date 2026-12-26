@@ -11,3 +11,6 @@ keywords_count	keywords≤5 接口约束(12-19 周报 W51 用户定恢复并列�
 token_word_clash	tradfi 关键词撞同名代币(10-28;12-19 周报 W51 用户定恢复并列入:BB/ANT 同名代币风险仍在)
 old_factor_sector	旧因子+随板块拦截(12-19 用户定,盲审 W51 第 9 题 NVDA 归因点名)
 pure_single_extreme	单名纯行情没法并题时标题写近期新高(12-19 用户定,ANT 上市以来新高)
+pure_single_merge	纯行情单名并题(12-18 用户定;12-26 周报 W52 用户批补列)
+pure_single_ban	只有价格的单只股票不进榜单(12-25 用户定;12-26 周报 W52 用户批补列)
+pure_major_merge	主流币同向纯行情并成一道(12-25 用户定;12-26 周报 W52 用户批补列)

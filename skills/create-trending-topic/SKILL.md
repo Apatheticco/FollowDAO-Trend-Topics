@@ -14,7 +14,7 @@ description: >
 
 ## ⚡ 跑单（每轮照此跑；判定规则不在本卡——`~/.trend-scout/gate.sh <闸名>` 查 `references/gates.md`）
 
-> **v3.0.0 架构**：本卡只回答「跑什么、什么顺序、调哪个脚本、什么时候查哪道闸」。判据／反例／版本护栏全在 `references/gates.md`（40 闸，**不随每轮加载**，`gate.sh list` 列全部）。强制力在脚本层：`checklist.sh` 拒开跑拒报告、`topic.py`／`log-action.sh` 拒写（标题闸 `lint.py` 在 topic.py 预检里）、`review-verify.sh` 拒漏审。
+> **v3.0.0 架构**：本卡只回答「跑什么、什么顺序、调哪个脚本、什么时候查哪道闸」。判据／反例／版本护栏全在 `references/gates.md`（34 闸，**不随每轮加载**，`gate.sh list` 列全部）。强制力在脚本层：`checklist.sh` 拒开跑拒报告、`topic.py`／`log-action.sh` 拒写（标题闸 `lint.py` 在 topic.py 预检里）、`review-verify.sh` 拒漏审。
 
 ### §0 开跑
 ```bash
@@ -38,7 +38,7 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 ### §1 扫（单 turn 齐发；通道清单＝`channels.json`，`checklist.sh channels` 查）
 - **刷新**：B0 机审＋followin B1/B2（每批 ≤5 关键词，超了静默截断）＋`okx.py movers`（直连，一次出涨跌两榜）＋A1 双栈（`tw-dump.py` 直连，W1 波就起）＋油/金/DXY＋TG＋W-HL，**一条消息全发**；各批无数据依赖，分波纯浪费。
 - **轻扫**：只跑 channels.json 里 light=true 的通道（`checklist.sh start 轻扫` 自动挑：看板机审与审核、漏建对账、到期事件、`digest.py all` 新闻汇总、okx 涨跌榜、热点扫描等），一个 turn 齐发；建题时单独取价；§2–§5 与完整轮相同（有写就派复审员）。
-- **首扫**：W1 价格核心（＋B0＋A1＋油同波）→W2 事件/链上→W3 板块矩阵（长桥 `quote` 一次取 29 只；followin 6 批×5 为降级）＋econ 日历→W4 涨跌榜；每波塞满 5 槽；板块矩阵受美股时段闸（休市/盘前＝陈旧，跳过标注）。
+- **首扫**：W1 价格核心（＋B0＋A1＋油同波）→W2 事件→W3 econ 日历；每波塞满 5 槽；涨跌榜走 `okx.py movers`，板块矩阵按需手拉（首扫时美股已收盘，过线由漏建对账覆盖）。
 - 每通道跑完立即 `checklist.sh mark <通道> "✅(计数)/❌+兜底/⚠️半盲"`；✅无计数视同 ❌。故障分型表／降级梯／半盲铁律→`gate.sh 通道故障`；判死→`circuit.sh set`（判死前必试同族备用 server）。
 - **热点扫描**（v3.3.2，§1 第一条跑）：`~/.trend-scout/hot-scan.py all`——链上速通新池／CEX 资金费率极端／永续上新，**前置于机审⑦**；末行 `HOTSCAN: 候选=N` 填清单，候选≥1 先按 `gate.sh 大热点` 画实体图（脚本已给合约地址）再动任何一条题。
 - **B0 机审**：`~/.trend-scout/b0-audit.sh --fetch`（内部 `b0-fetch.py` 直连 console-mcp HTTP 端点拉近 3 天全状态（视野覆盖 >48h 的在线题）、自动翻页、写 `~/.trend-scout/b0-latest.json`；凭证运行时读 `~/.claude.json`）→ 按 b0-audit 段号 ⓪~⑦ 逐段处置：①待审积压（收尾必 0）②48h 窗口题 ③同标的聚簇（ticker 型；泛词只提示）④标题机械闸命中（长度折叠计数）⑤系统建 status=0 新题 ⑦热点候选（同实体族 ≤8h 系统建题 ≥3，亮灯先 `gate.sh 大热点`）。清单「B0机审」行填末行 `AUDIT:`；收尾 `log-snapshot.sh json ~/.trend-scout/b0-latest.json` 直灌快照，不再手打逐题行。B0 console 降为 b0-fetch 失败时的兜底（12-19 用户定；由来→LESSONS「gates 12-12 沉降」「gates 12-19 沉降」）。
@@ -48,7 +48,7 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 - **盘**：B0 圈 `≤8h` 全量（status 0/2 都要）＝轮内射程；`>8h` 只管破闸七项（事实错误／反转错向／碎片重复／tag／命名样式／过期题／聚簇）→`gate.sh 射程`。
 - **每条候选**：`~/.trend-scout/route.sh <status> <age_h> [偏差%]` 得适用规则 → 按其指向 `gate.sh <闸>` 查判据。高频闸：**A闸**（说得出哪个可交易标的被定价；meme 按 `gate.sh A闸` meme 行）｜**双要素**（诱因＋价格两腿，伪诱因清单）｜**归因**（三问：这句因果谁写的／因子昨天在不在／板块拉了几个标的；①c 利好配跌走事实闸）｜**去重**（≤8h update 承接／>8h 新建；切面判定）｜**时段**（美股四时段＋亚洲四市；盘中数字禁写死）｜**时效**（0b.0 双闸）。
 - **复审默认反转**：先假设该撤，三问全过（标的／时效／去重）才 `update status=0`→`gate.sh 发布三问`。status=2 只有上／撤两条路，收尾 total==0；核不了的数字不进标题但事件有确认源→改题上线。
-- **写看板一律 `~/.trend-scout/topic.py`（v3.7.0）**：`create|update|publish|cull|restore --id …`，一条命令做完「预检→写看板→用真实 id 记账→回读核对」；预检含标题闸（FAIL 全表＝`lint.py`，含 Q21 相对日期词）、`--pct 标签=yahoo:代码`／币 `标签=bn:SYM`（前收由脚本自动取，口径单点＝`gate.sh 数字`；手填 `现价/前收` 须备注前收日期） 涨跌幅核对、keywords（字符串 ≤4 个）、系统建 tradfi 窗口内改标题拦、log-action 全部闸；被拦照样留痕。**禁止再分两步手调 console 与 log-action**。
+- **写看板一律 `~/.trend-scout/topic.py`（v3.7.0）**：`create|update|publish|cull|restore --id …`，一条命令做完「预检→写看板→用真实 id 记账→回读核对」；预检含标题闸（FAIL 全表＝`lint.py`，含 Q21 相对日期词）、`--pct 标签=yahoo:代码`／币 `标签=bn:SYM`（前收由脚本自动取，口径单点＝`gate.sh 数字`；手填 `现价/前收` 须备注前收日期） 涨跌幅核对、keywords（字符串 ≤4 个）、log-action 全部闸（系统建 tradfi 窗口内改标题会被刷回，工具不拦、靠自觉）；被拦照样留痕。**禁止再分两步手调 console 与 log-action**。
   - **一轮要写 ≥3 条时先批量预检（v3.7.31）**：把命令逐行写进文件，`topic.py check <文件>` 一次列全每条被拦的全部原因（不写看板、不落账），改到全过再逐条真写。
   - **判据卡（v3.7.33；12-01 起默认不打印）**：试跑结算「持平」、提醒类 3 天内同类再犯 46%，判断类改由周六题库回放量效果；要看卡设 `CARD_PRINT=1`，或直接查 `references/cards.md`／`gate.sh <闸>`（卡与 gates.md 有出入以 gates 为准）。批量机械撤仍走 `b0-cull.py`；纯 note/rulefix 仍用 `log-action.sh`（`-T` 三段模板、`update-batch` 照旧）。备注三要素＝判据引用＋实测证据＋为何落此 code。改错自己写的数字/事实用 rc `纠错-自纠`（盘中题收盘定稿记 `改数字-定稿`，topic.py settle_rc 拦）；为下游英文翻译改中文措辞记 `改样式-命名`（retro1128）。试稿可单跑 `lint-title.sh`。
 - **建题**：`topic.py create --domain … --title … --keywords … --rc … --note … --pct …`（默认同轮自推上线并回读下游；desc 默认不传——crypto 纯行情题 desc 与成交额写法→`gate.sh 标题样式`「💹」（topic.py 拦）；tag 占位、上线行全在工具里）；**涨跌幅只用 `pct.py` 算**（`calc 现价 前收`／`bn`／`yahoo`，一次舍入；`--pct 标签=bn:SYM` 自动取币安读数）；数据核实＋P0 锚双源＋量级自洽→`gate.sh 建题核实`／`数字`。盘中价建题／改题由 `topic.py` 自动挂收盘复查（v3.7.1）；crypto 纯行情题另需币安合约成交额 ≥1 亿美元（v3.7.9，topic.py 拦）。排序权重四档（全部为正）由 topic.py 自动判档写入并记档，判错 `--tier X` 人工定档（`--tier-why` 可选）；收尾前跑 `weight-sync.py --apply` 给系统题补设（v3.7.30，`gate.sh 权重`）。
@@ -71,19 +71,19 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 |---|---|---|
 | 开跑铁律／排班 | event.sh／时间戳／判模式／双留档／假设实测；六个时点职责＋缺口＋周末节假日 | §0 |
 | 并发编排／调用约束／通道故障 | 单 turn 齐发；keywords≤5、B0 含今天、limit=100 满额守卫；故障分型表、降级梯、熔断、半盲、movers 参数坑 | §1 |
-| 执行序／射程／路由 | 扫→盘→处置→补；≤8h 射程与 >8h 破闸七项；status×年龄表 | §2 |
-| 退场复查／审核池／系统建过闸 | ≤8h 上线题按 route.sh 判档；status=2 全清零不设豁免；status=0 直接上线的系统题也审 | §3 |
+| 射程／路由（含退场复查；执行序见调用约束） | 扫→盘→处置→补；≤8h 射程与 >8h 破闸七项；status×年龄表 | §2 |
+| 审核池／系统建过闸 | ≤8h 上线题按 route.sh 判档；status=2 全清零不设豁免；status=0 直接上线的系统题也审 | §3 |
 | A闸 | 三种"有名字不可交易"必撤；观点题两步；meme 幅度／市值关口／硬事件任一 ✓ 留、豁免不豁事实 | 每条 |
 | 双要素 | 缺诱因看幅度（各档门槛单一定义＝`gate.sh 双要素`①＋coverage.py IDX/COIN_LINE(70%)/MAJOR/HOT_/MACRO：单名、指数与美股期货、加密、BTC/ETH、热点主流币、金银油关口＋60 天新高低；漏建对账另有大盘股行、美股按交易日认题）或明确事件；伪诱因清单；板块题≥4 样本且板块名与成分对得上；缺价格必实测；因果连接词须有源 | 每条 |
 | 归因 | 查出来不是想出来；三问；①c 转折句走事实闸；仍必撤三种（时间错配／真因另有其题／伪诱因） | 写因果前 |
 | 去重 | ≤8h update／>8h 新建；跨时段回查；切面判定；抹时效词重建即误导；合并权限 | 建题前 |
 | 时段 | v2.7.8 别空改；盘中数字禁写死；美股四时段表；亚洲四市表 | 写价格前 |
-| 时效／评分／三件套／事件日历／预告题／假新闻 | 0b.0 发布＋内容双闸；A≤1 不作主推与印证回查；预告题准入三档与闭环；辟谣三条 | 评分时 |
+| 时效／评分／事件日历／预告题（三件套见收尾清单） | 0b.0 发布＋内容双闸；A≤1 不作主推与印证回查；预告题准入三档与闭环；辟谣三条 | 评分时 |
 | **大热点** | 触发信号与五步单点见 `gate.sh 大热点`（含 hot-scan，本卡不抄） | 机审⑦亮灯时，先于逐条处置 |
 | 疑问句／稳定币／滞后数据／过期题／聚簇／标题样式／数字 | lint-title／b0-audit 覆盖机械部分；判断部分查闸 | 写标题前／机审后 |
-| 建题核实／发布三问／写操作定位 | keywords／tag／二次交叉／②a②b②c；三问全过才推；id 优先 | 建／推前 |
+| 建题核实（含假新闻）／发布三问／去重（含写操作定位） | keywords／tag／二次交叉／②a②b②c；三问全过才推；id 优先 | 建／推前 |
 | 权重 | 四档 A+600 美股宏观大事件／B+300 核心池·板块·宏观资产／C+150 主流币·亚股·其余美股／D 1 小币；按标题主体判，topic.py 判+记档，weight-sync 补设 | 建题时／收尾前 |
-| 自审七查／终审／存量全审 | 七查；8h 横向终审；周报全量在线题审 | §5 |
+| 自审七查（含终审）／存量全审 | 七查；8h 横向终审；周报全量在线题审 | §5 |
 | 通道齐备／报告格式／收尾清单 | ✅须计数；未跑齐禁全景结论；表格化；收尾六块 | §5 |
 
 ---
@@ -116,7 +116,7 @@ python3 ~/.trend-scout-sync/lark-base-sync.py --status   # 12-01 Base 仪表盘�
 
 | 文件 | 内容 | 何时读 |
 |---|---|---|
-| **`references/gates.md`** | **判定规则全文（40 闸）：原 SKILL §0–§3 的判据＋动作＋反例＋版本指针，`gate.sh` 分节查** | **每次判定前，按闸名查** |
+| **`references/gates.md`** | **判定规则全文（34 闸）：原 SKILL §0–§3 的判据＋动作＋反例＋版本指针，`gate.sh` 分节查** | **每次判定前，按闸名查** |
 | `references/review-agent.md` | 复审员 prompt 模板、硬闸与豁免、抽样契约、收尾义务 | §5 起复审员时 |
 | `references/scan-playbook.md` | 扫描细节：followin 调用坑（10-24 schema 实测）、取价来源、并发编排（波次／齐发／W-HL）、推特双轨排序（tw-dump.py）、okx.py、C 入口检索 | 扫描中遇边界/调用失败 |
 | `references/dedup-scoring.md` | 灌水形态表、一票否决（评分刻度与报告表模板 12-19 沉 LESSONS；去重/路由/审核池判据在 gates） | 评分/处置拿不准 |

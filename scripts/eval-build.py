@@ -18,7 +18,7 @@
   eval-build.py [--dry]                       重建 cases_all.json + split.json;打印题数、新增、批准命令(--dry 只打印不写)
   eval-build.py record <题库> <变体> <grade 输出文件>   把 grade.py 打出的该变体分数追加到 eval-scores.tsv(eval.sh 调)
   eval-build.py scores [N]                    最近 N 次分数(周报看曲线)
-注入(回归):EVAL_DIR BLIND_DIR BLIND_AUDIT ACTIONS SNAPSHOTS EVAL_SCORES EVAL_BASE。
+注入(回归):EVAL_DIR BLIND_DIR BLIND_AUDIT BLIND_RELABEL ACTIONS SNAPSHOTS EVAL_SCORES EVAL_BASE。
 """
 import collections, json, os, re, sys, time
 
@@ -58,6 +58,9 @@ def blind_cases():
     for r in _tsv(_p('BLIND_AUDIT', 'blind-audit.tsv')):
         if len(r) >= 5:
             ans[(r[1], r[2])] = r[3]          # (周, 题号) → 用户判的留/撤;同一份答案重复录入以最后一次为准
+    for r in _tsv(_p('BLIND_RELABEL', 'blind-relabel.tsv')):   # 12-26 周报 W52:用户在周报里改判的,只改题库答案;blind-audit.tsv 原始作答不动(一致率照当时算)
+        if len(r) >= 4 and (r[1], r[2]) in ans:
+            ans[(r[1], r[2])] = r[3]
     cull_rc = {}
     import ledger
     for r in ledger.rows():

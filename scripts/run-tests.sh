@@ -3300,6 +3300,16 @@ src=open('topic.py',encoding='utf-8').read()
 d=\"check='system_edit'\" not in src and \"hit('system_edit'\" not in src
 print(a,b,c,d)")
 n=$((n+1)); [ "$_hu" = "True True True True" ] || { echo "❌ retro1224[被盗配上涨须反向已核/system_edit已删]: 得 $_hu"; fail=$((fail+1)); }
+# ── retro1225:被盗/遭攻击类标题配「跌X%」且 X<5 须备注「因果已核:」(14985 Coinbase遭盗+链上COIN跌3.1%,源无因果句,复审挑战成立) ──
+_hd=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+a=t.hack_weak_down('Coinbase遭盗8000万美元，链上COIN跌3.1%','') is not None
+b=t.hack_weak_down('Coinbase遭盗8000万美元，链上COIN跌3.1%','因果已核:CoinDesk 原句 shares fell after the theft') is None
+c=t.hack_weak_down('TAC跨链桥被盗约497万美元，TAC币24小时跌35%','') is None and t.hack_weak_down('Coinbase遭盗8000万美元，客户资金未受影响','') is None
+d=t.hack_weak_down('BTC 24小时跌3.1%','') is None
+print(a,b,c,d)")
+n=$((n+1)); [ "$_hd" = "True True True True" ] || { echo "❌ retro1225[被盗配小跌须因果已核]: 得 $_hd"; fail=$((fail+1)); }
 # ── w49s6_1205(周报 W49 脚本层⑥):纯行情建题幅度贴线(crypto 线上下 3pp/10% 线上 1pp 内)须先复测;12-09 线 50→60,用例读数随之上移 ──
 _nl=$(cd "$D" && env -u TS_CRYPTO_LINE python3 -W ignore -c "
 import importlib.util as u
@@ -3738,6 +3748,36 @@ printf '送审包\n' > "$_LT/fx/reports/review-packet-20260903-0940.md"; printf 
 python3 -c 'import os,sys; t=os.path.getmtime(sys.argv[1])-60; [os.utime(f,(t,t)) for f in sys.argv[2:]]' "$_M" "$_LT/fx/reports/review-packet-20260903-0940.md" "$_LT/fx/reports/review-20260903-0940.md.packet"
 _r1=$(python3 "$D/lark-push.py" render 1788399480000 --fixture "$_LT/fx" 2>/dev/null | grep -m1 '· .*复审')
 n=$((n+1)); [ -n "$_r0" ] && [ "$_r0" = "$_r1" ] || { echo "❌ packet1205: 送审包不应改变复审判定,前「$_r0」后「$_r1」"; fail=$((fail+1)); }
+rm -rf "$_LT"
+# relabel1226(12-26 周报 W52):周报改判只改题库答案,不动盲审原始作答
+if [ -f "$D/eval-build.py" ]; then
+_LT=$(mktemp -d); mkdir "$_LT/b"; printf '{"week":"2026-W51","items":[{"n":1,"id":"77","domain":"tradfi","title":"X跌5%%","prod":"撤"}]}' > "$_LT/b/2026-W51.json"
+printf '1\t2026-W51\t77\t留\t撤\t0\n' > "$_LT/a.tsv"; printf '2\t2026-W51\t77\t撤\t改判\n' > "$_LT/r.tsv"
+_rl=$(cd "$D" && for _r in /dev/null "$_LT/r.tsv"; do BLIND_DIR="$_LT/b" BLIND_AUDIT="$_LT/a.tsv" BLIND_RELABEL="$_r" python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('e','eval-build.py');m=u.module_from_spec(s);s.loader.exec_module(m)
+print(m.blind_cases()['77']['label'],end=' ')"; done 2>/dev/null)
+n=$((n+1)); [ "$_rl" = "留 撤 " ] || { echo "❌ relabel1226: 改判前后题库答案应为 留→撤,得 $_rl"; fail=$((fail+1)); }
+rm -rf "$_LT"
+fi
+# weekly1226(12-26 周报 W52):restore 过「只有价格」闸/near_line 跳过它;遭盗=硬事件;RIPPLE 不当小币;空闸旧名可查;b0-fetch 拒未知参数;版本门禁查仓库提交
+_LT=$(mktemp -d)
+printf '{"topics":[{"id":10000009991,"domain":"tradfi","title":"Bitdeer收涨12%%","keywords":"BTDR","status":3,"created_at":"%s","closed_ts":%s}]}' "$(date '+%F %T')" "$(( $(date +%s)000 + 80000000 ))" > "$_LT/c.json"
+_wr=$(CONSOLE_FAKE="$_LT/c.json" ACTIONS="$_LT/a.tsv" SNAPSHOTS="$_LT/s.tsv" REJ="$_LT/r.tsv" UNLOGGED="$_LT/u.tsv" CHECK_HITS="$_LT/h.tsv" python3 -W ignore "$D/topic.py" restore --id 10000009991 --rc 状态修正 --note "测试恢复" --dry 2>&1)
+n=$((n+1)); printf '%s' "$_wr" | grep -q '单只股票、标题只有价格' || { echo "❌ weekly1226①: restore 只有价格的单只股票应拦,得 $(printf '%s' "$_wr" | head -3)"; fail=$((fail+1)); }
+_wk=$(cd "$D" && python3 -W ignore -c "
+import topic as t, lint, json
+N='四查:实测 +12%'
+print(t.near_line('缺诱因-未达线','tradfi',N,'Bitdeer收涨12%') is None, t.near_line('缺诱因-未达线','tradfi',N) is not None,
+      bool(lint.HARD_EVENT.search('Coinbase遭盗8000万美元')), 'RIPPLE' in json.load(open('majors.json'))['majors'])" 2>/dev/null)
+n=$((n+1)); [ "$_wk" = "True True True True" ] || { echo "❌ weekly1226②[near_line跳过/仍拦/遭盗/RIPPLE]: 得 $_wk"; fail=$((fail+1)); }
+_wg=0; for _a in 执行序 退场复查 终审 写操作定位 三件套 假新闻; do GATE_USAGE="$_LT/g.tsv" "$D/gate.sh" "$_a" 2>/dev/null | grep -q '^## 闸:' && _wg=$((_wg+1)); done
+n=$((n+1)); [ "$_wg" = 6 ] || { echo "❌ weekly1226③: 6 个并掉的闸名应仍能查到,只通 $_wg"; fail=$((fail+1)); }
+python3 "$D/b0-fetch.py" --help --out "$_LT/b0.json" >/dev/null 2>&1; _wb=$?
+n=$((n+1)); [ "$_wb" != 0 ] && [ ! -e "$_LT/b0.json" ] || { echo "❌ weekly1226④: b0-fetch 收到不认识的参数应报错且不写文件"; fail=$((fail+1)); }
+git init -q "$_LT/repo" && git -C "$_LT/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m 'v9.9.8: x'
+_wv=$(ACTIONS=/dev/null RULES_GIT="$_LT/repo" "$D/weekly-verify.sh" "$_LT/a.none" 2>&1; : > "$_LT/w.md"; ACTIONS=/dev/null RULES_GIT="$_LT/repo" "$D/weekly-verify.sh" "$_LT/w.md" 2>&1)
+n=$((n+1)); printf '%s' "$_wv" | grep -q 'v9.9.8 未在周报里回看' || { echo "❌ weekly1226⑤: 仓库提交里的版本号周报没提应拦"; fail=$((fail+1)); }
 rm -rf "$_LT"
 
 [ "$fail" -eq 0 ] && {

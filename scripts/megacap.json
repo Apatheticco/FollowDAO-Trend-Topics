@@ -1,8 +1,8 @@
 {
  "_doc": "超大盘股名单(11-09 用户定):市值前10的个股,有实在直接诱因时单名门槛 3%(bigcap.json ≥2000 亿美元 5%,其余单名 8%;12-09 用户定三档)。topic.tradfi_floor 读本文件;as_of 超 14 天 topic.py 提示复核,周六周报时按实测市值刷新,同批刷新 weights.json core_us。",
- "as_of": "2026-12-19",
- "source": "12-19 周报备料:长桥 calc_indexes 总市值(周五 12-18 收盘)",
- "cut": "市值前10(12-19 长桥,十亿美元):AAPL 4908、GOOGL 3472、NVDA 3403、MSFT 3357、AMZN 2858、SPCX 2091、ANT 2049、AVGO 1866、TSM 1841、META 1821;第11 TSLA 1553(仍在 bigcap)。名单成员不变,只名次变。ANT 别名只收「Anthropic PBC/Anthropic涨跌收盘」——题里把 Anthropic 当合作方不算命中",
+ "as_of": "2026-12-26",
+ "source": "12-26 周报备料:长桥 calc_indexes 总市值(美股 12-24 收盘,12-25 圣诞休市)",
+ "cut": "市值前10(12-26 长桥,十亿美元):AAPL 5023、GOOGL 3601、MSFT 3465、NVDA 3418、AMZN 2965、SPCX 2107、ANT 2076、AVGO 1906、META 1884、TSM 1805;第11 TSLA 1554(仍在 bigcap)。名单成员不变,只名次变(META 升到第9、TSM 降到第10)。ANT 别名只收「Anthropic PBC/Anthropic涨跌收盘」——题里把 Anthropic 当合作方不算命中",
  "floor_pct": 3,
  "names": {
   "AAPL": [

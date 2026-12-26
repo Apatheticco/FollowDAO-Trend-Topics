@@ -26,7 +26,10 @@ need '(排序建议|规则集本周无梳理项)' '第5步 产出=梳理提案�
 # 本周每条 rulefix 都必须被回看:从台账抽版本号,逐个在周报里找
 cut=$(( ($(date +%s) - DAYS*86400) * 1000 ))
 vers=$(awk -F'\t' -v c="$cut" '$1+0>=c && $2=="rulefix" {print $5}' "$A" 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+[a-z]?' | awk '!s[$0]++')
-nv=0; for v in $vers; do nv=$((nv+1)); grep -q "$v" "$F" || { echo "❌ 本周 rulefix $v 未在周报里回看(台账有这版,周报一字未提)"; miss=$((miss+1)); }; done
+# 12-26 周报 W52:台账 12-05 后没人再记 rulefix,这一项一直空过 → 再并入规则仓库近 DAYS 天提交标题里的版本号(ACTIONS 注入=回归用例,只在给了 RULES_GIT 时查)
+RG="${RULES_GIT:-}"; [ -z "$RG" ] && [ -z "${ACTIONS:-}" ] && RG="$HOME/Desktop/FollowDAO-Trend-Topics"
+[ -n "$RG" ] && vers=$(printf '%s\n%s\n' "$vers" "$(git -C "$RG" log --since="$DAYS days ago" --format=%s 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+[a-z]?')" | awk 'NF && !s[$0]++')
+nv=0; for v in $vers; do nv=$((nv+1)); grep -q "$v" "$F" || { echo "❌ 本周 rulefix $v 未在周报里回看(台账或仓库提交有这版,周报一字未提)"; miss=$((miss+1)); }; done
 # 11-07 复盘(第5步四问只按本周证据倒推、没逐条通读,本脚本照样放行):周报须有「通读完成:」行,且列到 SKILL/gates/channels.json 与 references 下每个 .md
 RD="${RULES_DIR:-$HOME/Desktop/FollowDAO-Trend-Topics/skills/create-trending-topic}"
 rl=$(grep -m1 '通读完成:' "$F")

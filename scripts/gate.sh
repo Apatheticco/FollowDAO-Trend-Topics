@@ -11,6 +11,11 @@ USAGE="${GATE_USAGE:-$HOME/.trend-scout/gate-usage.tsv}"
 # v3.7.1 查询计数:规则退役要有依据——「30 天没被查过」的闸才进退役候选。此前本脚本什么都不记(10-15 实测),退役无从谈起。
 #   注意:被脚本强制的闸(lint/topic.py/log-action)不经本脚本也在起作用,零查询≠没用,只是「该复核要不要留」的信号。
 logq(){ printf '%s\t%s\t%s\n' "$(date +%s)000" "$1" "$2" >> "$USAGE" 2>/dev/null; }
+# 12-26 周报 W52:并掉的 6 个空闸,旧名照样查得到(计数记到新名)
+case "$1" in
+  执行序) _al=调用约束;; 退场复查) _al=路由;; 终审) _al=自审七查;; 写操作定位) _al=去重;; 三件套) _al=收尾清单;; 假新闻) _al=建题核实;; *) _al=;;
+esac
+[ -n "$_al" ] && { echo "↪ 「$1」已并入 闸:$_al"; set -- "$_al"; }
 case "$1" in
 usage)
   python3 - "$G" "$USAGE" "${2:-30}" <<'GUEOF'

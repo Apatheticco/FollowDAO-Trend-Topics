@@ -291,7 +291,7 @@ def board():
     day = [t for t in T if str(t.get('created_at', '')).startswith(today)]
     win = [t for t in T if _cts(t) >= nm - 86400000]
     fmt = lambda xs: (lambda c: f'{len(xs)} 条(上线 {c[0]} / 待审 {c[1] + c[2]} / 隐藏 {c[3]})')(collections.Counter(t.get('status') for t in xs))
-    return [f'== 看板(b0-latest.json,{_hm(int(os.path.getmtime(p) * 1000))} 拉取;与 B0console 通道同一端点) ==',
+    return [f'== 看板(b0-latest.json,{_hm(int(os.path.getmtime(p) * 1000))} 拉取;与 console 同一端点) ==',
             f'今日建 {fmt(day)};近 24h 建 {fmt(win)}']
 
 

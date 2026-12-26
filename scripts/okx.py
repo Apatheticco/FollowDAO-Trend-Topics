@@ -141,11 +141,11 @@ def cmd_movers(argv):
         return
     hit = sorted((r for r in rows if r['instId'] in stk and abs(r['chg24hPct']) >= STOCK_LINE),
                  key=lambda r: -abs(r['chg24hPct']))
-    print('== 股票合约 |24h|≥%g%%:%d 个(按个股线:无诱因 10%% / 有诱因 8%%,不套山寨币 70%% 线) ==' % (STOCK_LINE, len(hit)))
+    print('== 股票合约 |24h|≥%g%%:%d 个(按个股线:有诱因 8%% 可建;没查到原因的单只股票不建,不套山寨币 70%% 线) ==' % (STOCK_LINE, len(hit)))
     for r in hit:
         _pr(r, stk)
     if hit:
-        print('  ↑ 逐个用 pct.py yahoo <正股代码> 核正股涨跌,过线的建题或写弃建;ETF、未上市公司没有正股价的按合约看')
+        print('  ↑ 逐个用 pct.py yahoo <正股代码> 核正股涨跌,过线的先查原因:查到建题,查不到写弃建;ETF、未上市公司没有正股价的按合约看')
 
 
 def _pr(r, stk=None):

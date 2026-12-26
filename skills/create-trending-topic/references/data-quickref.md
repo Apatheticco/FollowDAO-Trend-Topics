@@ -40,11 +40,11 @@
 | 国债 | 要写收益率时按需取 yahoo `^TNX/^TYX`（v3.7.64 起不是每轮通道） | followin macro `DGS10/DGS2` → FRED 直连 `curl https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10`（滞后 1–2 个交易日，只作收盘值，不写「盘中」） |
 | econ 日历 | metrics macro-calendar `date_from=今天 date_to=+5d`（首扫） | — |
 | 汇率 | 金十 `get_quote`／`get_kline`（1 分钟 K 线）；事件反应题写事件前后差 | Yahoo `=X` 只兜现价——前收不取 Yahoo 日线（会混进前一天走势，12-17 英镑题 10000004408） |
-| 美股期货 | Yahoo `ES=F/NQ=F/YM=F`（channels.json「美股期货+夜盘」；IDX 线同现货） | HL `xyz:XYZ100`／OKX `QQQ-USDT-SWAP`（标 ⚠️）；**换月周（季月 3/6/9/12 月交割前约一周）以现货指数核**——12-16 ES=F +2.1%/NQ=F +3.2% 是 12→3 月换月，现货 SPY +1.1% |
+| 美股期货 | Yahoo `ES=F/NQ=F/YM=F`（channels.json「美股期货+夜盘」；IDX 线同现货） | HL `xyz:XYZ100`／OKX `QQQ-USDT-SWAP`（标 ⚠️）；**换月周（季月 3/6/9/12 月交割前约一周）以现货指数核**；`coverage.py` 已改用同一合约的前收（v3.7.66） |
 | 诱因核对源 | 金十 `search_flash`（美股/宏观；news 美股兜底 degraded 时同用）、长桥 `news_search` | WebSearch |
 
 - **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11/^TWII` 现价与涨跌幅都跑 `~/.trend-scout/pct.py yahoo '<代码>'`（一次一个；不抄报价工具的 `previous_close`／`change_pct`，v3.7.65）；**Yahoo 只兜现价**；前收只由脚本取（tradfi `--pct 标签=yahoo:代码`、币 `标签=bn:SYM`），外汇按上表「汇率」行——口径单点＝`gate.sh 数字`「涨跌幅只由脚本算」。（亚洲存储行与日元通道不跑；由来→LESSONS「gates 12-06 沉降」）
-- **⚠️ 绝不用裸 `gold`/`oil`/`CL`**（解析成金矿股/Colgate）；`CLUSD` 已废（返回 FRED `DCOILWTICO` 历史值，差 11%）。
+- **⚠️ 绝不用裸 `gold`/`oil`/`CL`**（解析成金矿股/Colgate），金用 `XAUT`／`PAXG`@crypto，油用 `yahoo_price CL=F`；`CLUSD` 已废（返回 FRED `DCOILWTICO` 历史值，差 11%）。
 - **期货结算价不用 yahoo 的 `previous_close`**（不随交易日滚动；由来→LESSONS「gates 12-06 沉降」）：结算价用 `followin metrics(keywords=["GC=F"], asset_type=tradfi, categories=[market])` 的 `previousClose`；yahoo 只取现价。
 - **yahoo 两种假数据**：① 偶发返回空对象（无 error 也无 price）——单次空返回先重试 1 次，连续 ≥2 次才算故障；② 亚洲时段「过期收盘复读」——`change` 恰为 0.0 且 `price == previous_close`，此值不能当现价，写现价必须拿别的源交叉（重试无用）；前收按上条取。
 - **earnings**：按 ticker 查最准——`metrics(keywords=[HD,WMT,...], query="next earnings date", asset_type=tradfi)` 返回精确日期＋EPS/营收预期＋上季 surprise＋目标价共识。市场级日历：带 `country=US` 可用但结果可能不全（返回 partial，单页上限 50，有 next_cursor）。**判任何通道失效前，先读 meta 的 `filters_applied` 与 `pagination`。**

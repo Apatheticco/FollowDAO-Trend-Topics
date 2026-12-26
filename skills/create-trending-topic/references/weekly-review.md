@@ -17,7 +17,7 @@
 ~/.trend-scout/lark-push.py weekly                 # ④ 过门禁才发；不重跑 metrics，不覆盖②
 ```
 
-门禁数的东西：第 0 层六段 ＋ 规则卫生段 ＋ 四问四段 ＋ 行数体检含散点数（`scatter.py` 真量；散点管「分叉」；gates.md 另有 128KB 硬上限（v3.7.1 恢复，run-tests 卡死），报剩余字节） ＋ **本周台账里每条 `rulefix` 的版本号都在周报里出现过**（保证「逐条回看这周改了什么」不是凭印象）＋ 行数体检里一行「通读完成: 文件:行数｜…」。缺一项 `exit 1`，`weekly` 拒发，与 `checklist.sh verify` 拦轮报告同级。
+门禁数的东西：第 0 层六段 ＋ 规则卫生段 ＋ 四问四段 ＋ 行数体检含散点数（`scatter.py` 真量；散点管「分叉」；gates.md 另有 128KB 硬上限（v3.7.1 恢复，run-tests 卡死），报剩余字节） ＋ **本周每个规则版本号（台账 `rulefix` ＋仓库近 7 天提交标题）都在周报里出现过**（保证「逐条回看这周改了什么」不是凭印象）＋ 行数体检里一行「通读完成: 文件:行数｜…」。缺一项 `exit 1`，`weekly` 拒发，与 `checklist.sh verify` 拦轮报告同级。
 
 ## 流程
 
@@ -38,7 +38,7 @@
 
 ### 第 0.5 层：决策归因分布（v2.9.71 —— 每一次建/撤/改都要能被聚合）
 
-> **执行载体＝`~/.trend-scout/log-action.sh`**（与 checklist.sh / log-snapshot.sh 同级强制）：6 列 `run_ts｜action｜id｜reason_code｜备注｜标题变更`，action 与 reason_code **双枚举校验，不在表内直接拒写**；`update` 不带「旧标题→新标题」拒写（旧格式从不留存标题变更，改题记录等于没有）。历史行由 `backfill-reasons.awk` 回填成派生只读视图 `actions-backfilled.tsv`（由来→LESSONS「gates 12-06 沉降」）。
+> **执行载体＝`~/.trend-scout/log-action.sh`**（与 checklist.sh / log-snapshot.sh 同级强制）：6 列 `run_ts｜action｜id｜reason_code｜备注｜标题变更`，action 与 reason_code **双枚举校验，不在表内直接拒写**；`update` 不带「旧标题→新标题」拒写（旧格式从不留存标题变更，改题记录等于没有）。（由来→LESSONS「gates 12-06 沉降」）
 
 | 指标 | 算法 | 读法 |
 |------|------|------|

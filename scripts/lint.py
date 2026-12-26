@@ -69,7 +69,7 @@ ANNOUNCE = re.compile(r'集成|合作|推出|支持|升级|探索|布局|接入|
 #   10-03 机审⑥把「BLAST宣布停运,用户需迁出资产」列成灌水-产品公告撤候选;v3.6.2 写明官方重大事件属硬事件。
 #   这里只负责「别让机器一键撤掉」,留不留仍按 gates 判(无可交易标的的硬事件照样可以撤,但要人看过)。
 # 11-05 复盘(13853「ELYSIUM主网11月9日上线，生态能否起势？」被⑥按疑问句机械撤,去问号后是官方重大事件)——主网上线/TGE 进硬事件
-HARD_EVENT = re.compile(r'停运|关停|停止运营|清算|被盗|被黑|遭攻击|黑客|漏洞|失窃|盗币|暂停提现|暂停充提|破产|跑路|下架|退市|摘牌|起诉|诉讼|获批|批准'
+HARD_EVENT = re.compile(r'停运|关停|停止运营|清算|被盗|遭盗|盗走|盗取|被黑|遭攻击|黑客|漏洞|失窃|盗币|暂停提现|暂停充提|破产|跑路|下架|退市|摘牌|起诉|诉讼|获批|批准'
                         r'|主网[^，,]{0,8}(上线|启动)|TGE'
                         # 11-07 周报通读:13906「FinCEN切断MEXC美国金融接入」被⑥列成灌水-产品公告——监管/执法动作是 gates 例外二的硬事件
                         r'|FinCEN|OFAC|\bSEC\b|CFTC|司法部|财政部|美联储|央行|监管|制裁|切断|禁令|禁止|罚款|罚单|吊销|牌照|执照|执法|查封|冻结|和解|指控|立案'
@@ -234,7 +234,7 @@ def lint_title(t, domain='crypto'):
                 out.append(('INFO','双要素-指数过线',f'指数题 {_ix[1]} {big:g}% ≥ IDX 线 {th:g}%:11-06 用户定三大指数过线必建,不写弃建','11-06 coverage.IDX'))
                 th = None
         if th is not None and big < th: out.append(('WARN','双要素-缺诱因',f'纯价格标题(只有标的+价格),幅度 {big:g}% < {th:g}%({domain} 线);除 meme豁免/纯行情-A定则 外须写出可指名的诱因——豁免与否机器判不了,判据列须写明','v3.5.4 gates 闸:双要素'))
-        elif th is not None: out.append(('INFO','双要素-纯价格',f'纯价格标题靠幅度 {big:g}% ≥ {th:g}% 过闸;有诱因仍应写上','v3.5.4'))
+        elif th is not None: out.append(('INFO','双要素-纯价格',(f'纯价格标题 {big:g}% ≥ {th:g}%:只表示要去查原因——单只股票只有价格的不进榜单(12-25 用户定),出路见 gates 闸:双要素' if domain=='tradfi' else f'纯价格标题靠幅度 {big:g}% ≥ {th:g}% 过闸;有诱因仍应写上'),'v3.5.4'))
     elif big is None and KEYLEVEL.search(t) and major_line(t):   # 只认主流币关口;「注册用户突破100万」不是价格
         out.append(('INFO','双要素-关口价格腿',f'关口读数「{KEYLEVEL.search(t).group(0)}」作价格腿(11-09)' + ('' if STAGE_HL.search(t) else ';主流币纯行情题须再写阶段新高/新低'),'11-09 主流币线'))
     elif big is None and MACRO_LEG.search(t):

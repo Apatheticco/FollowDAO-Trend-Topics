@@ -19,7 +19,7 @@
   }
  },
  "default_weight": 1,
- "major_coins_as_of": "2026-12-19 CoinGecko 市值前40复核,去掉稳定币/平台币(LEO/WBT)/RWA与基金(FIGR_HELOC/XAUT/EURSAFO/BUIDL/USYC/USDY)后前19名与名单一致;第20名 BTW(Bitway,2.60B)仍未收(周内暴涨、币安无现货,拿不准,写进报告),SUI 2.53B 第21 沿用;GRAM 2.22B、HBAR 2.16B 未入;另留 USDT/USDC",
+ "major_coins_as_of": "2026-12-26 CoinGecko 市值前40复核,去掉稳定币(USDT/USDC/USDS/USDE/DAI/RLUSD/USDG/PYUSD/USD1)/平台币(LEO/WBT)/RWA与基金(FIGR_HELOC/XAUT/USYC/BUIDL/EURSAFO/USDY)后前20名与名单一致(SUI 2.45B 第20);上周拿不准的 BTW 已跌出前40,不收;GRAM 2.15B、HBAR 2.11B、TAO 2.08B 未入;另留 USDT/USDC",
  "major_coins": [
   "BTC",
   "ETH",
