@@ -3847,6 +3847,12 @@ _e28(){ EV_DIR="$_E28" CHECK_HITS="$_E28/h.tsv" TOPIC_CLOCK="$_c28" "$D/event.sh
 _r28="$(_e28 add 2026-12-27 review 事件丙 23:00 — 20:00轮看)$(_e28 add 2026-12-27 review 事件丁 23:00 — '16:15 金十搜无')$(_e28 defer 事件丙 '16:15 金十搜无')$(_e28 close 事件丙 done '16:15 金十搜无')$(_e28 defer 事件丙 '16:12 金十搜无')"
 n=$((n+1)); [ "$_r28$(grep -c . "$_E28/event-watch.tsv") $(grep -c event_note_time "$_E28/h.tsv")" = "0 1 1 1 0 2 3" ] || { echo "❌ fix1228②: add/defer/close 三处应拦且不写表、记 3 次命中,得「$_r28」"; fail=$((fail+1)); }
 rm -rf "$_E28"
+# fix1228b(12-28 用户定):宏观缩写不当美股代码;同时有真代码的照拦
+_fb=$(cd "$D" && python3 -W ignore -c "
+import topic as t
+f=lambda ti,k:t.us_ticker_missing('tradfi',ti,k) is not None
+print(f('美联储会议纪要将于12月31日凌晨公布','FOMC,美联储'),f('美联储加息，Bloom Energy涨12%','FOMC,BE'),f('自动数据处理公司涨12%','ADP'))" 2>/dev/null)
+n=$((n+1)); [ "$_fb" = "False True True" ] || { echo "❌ fix1228b: 应为「False True True」,得「$_fb」"; fail=$((fail+1)); }
 
 [ "$fail" -eq 0 ] && {
 

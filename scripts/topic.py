@@ -1544,6 +1544,10 @@ def _utc_day(ts):
 #   同一场 SNOW/CRM 盘后碎片 10000004185/4186 与 4187/4188 被判成两天、撤不掉(12-03 09:47 轮)。
 US_NON_EQ = re.compile(r'原油|布油|美油|WTI|布伦特|黄金|白银|金价|银价|美债|收益率|美元指数|日元|欧元|英镑|汇率|非农|CPI|PCE|比特币|以太坊')
 
+# fix1228b(12-28 用户定):宏观/央行缩写不是美股代码——「美联储会议纪要将于12月31日凌晨公布」关键词 FOMC 被当成 ticker 误拦。
+#   只收没有同名美股的(ADP/PM/ET/AI 是真代码,不收);关键词里另有真代码时照拦。
+MACRO_ABBR = {'FOMC', 'FED', 'CPI', 'PPI', 'PCE', 'GDP', 'PMI', 'ISM', 'NFP', 'ECB', 'BOJ', 'BOE', 'OPEC', 'IMF'}
+
 
 def us_ticker_missing(domain, title, kws, note=''):
     """v3.7.53(12-06 用户批 W49 Q8):美股主体只写 ticker——「下游错标·名称撞」修 6 次又犯 4 次(英文名 Bloom/OpenAI 被打成同名代币、
@@ -1556,7 +1560,7 @@ def us_ticker_missing(domain, title, kws, note=''):
     hay = t + ' ' + ' '.join(ks)
     if ASIA_KR_JP_TW.search(hay) or ASIA_HK_CN.search(hay) or EU.search(hay) or TF_INDEX.search(t) or TF_MACRO.search(t) or US_NON_EQ.search(t):
         return None
-    tk = [k for k in ks if re.fullmatch(r'[A-Z]{1,5}', k)]
+    tk = [k for k in ks if re.fullmatch(r'[A-Z]{1,5}', k) and k not in MACRO_ABBR]
     if not tk or re.search(r'(?<![A-Za-z])[A-Z]{1,5}(?![A-Za-z])', t):
         return None
     return (f'美股主体只写 ticker(Q8):关键词有 {"/".join(tk)},标题里却没有代码——主体改写成 {tk[0]};'
