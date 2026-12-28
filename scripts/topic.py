@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('用户点名建', 'pure_single_ban'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('用户点名建', 'pure_single_ban'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -1351,6 +1351,30 @@ def future_read_time(note, now=None):
     return None
 
 
+_EV_LEAD = re.compile(r'^\s*(?:(\d{1,2})-(\d{1,2})\s+)?([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?(?!\d)' + _RT_NOT +
+                      r'[^|]{0,24}?(?:实查|实测|复查|查|搜|检索|读数|现读|读到|复测)')
+
+
+def event_note_time(note, now=None):
+    """12-28 用户定「加事件表时间检查」:event.sh 的备注按惯例以「HH:MM 查了什么」开头,12-24~12-27 有 4 次写得比写入时刻晚 3 分钟
+    (12-27 16:12 写「16:15 金十搜…」),future_read_time 只认「读数/实测」类字样,抓不全。事件备注里计划时间很多
+    (「21:30公布」「23:00轮承接」),所以只认晚 2~20 分钟、且开头时间后面跟查询动作或本就是读价写法的。"""
+    n = note or ''
+    lt = time.localtime(now if now is not None else time.time())
+    cur = lt.tm_hour * 60 + lt.tm_min
+    m = _EV_LEAD.match(n)
+    if m and m.group(1) and (int(m.group(1)), int(m.group(2))) != (lt.tm_mon, lt.tm_mday):
+        m = None
+    found = [(m.group(3), m.group(4))] if m else []
+    found += [(x.group(1), x.group(2)) for rx in READ_TIME for x in rx.finditer(n)]
+    for h, mi in found:
+        late = int(h) * 60 + int(mi) - cur
+        if 2 <= late <= 20:
+            return (f'事件备注写 {h}:{mi} 查的,可现在才 {lt.tm_hour:02d}:{lt.tm_min:02d},晚了 {late} 分钟:先跑 date 看钟,写真实的查询时间;'
+                    f'如果说的是计划时间,写成「{h}:{mi} 轮」')
+    return None
+
+
 def near_line_create(rc, domain, title, note, kws=''):
     """周报 W49(14435 FIGHT +51% 贴 50% 线建,十几分钟后回落撤):纯行情建题的幅度刚过线(线上 3pp 内;10% 线及以下 1pp 内)
     → 备注须写「复测:<两次读数>」,否则拦。只管 纯行情-A定则/meme豁免——有诱因的题不靠幅度过线。"""
@@ -2207,6 +2231,10 @@ def settle_rc(rc, old, new, note):
 def cmd_cull(a, c):
     t = _current(c, a)
     cards('cull', t.get('title'), t.get('domain'), closed_ms=t.get('closed_ts'), ref=a.id)
+    import lint as _lpy
+    _py = _lpy.pool_younger(note_of(a), t.get('created_at'))   # retro1227 15012
+    if _py:
+        block(_py, 'cull', a.id, a.rc, check='pool_younger')
     _sa, _sv = sicha_auto(t, a.rc, note_of(a))
     if _sa == 'block':
         block(_sv, 'cull', a.id, a.rc, check='sicha_auto')

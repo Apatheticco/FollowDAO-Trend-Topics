@@ -59,7 +59,7 @@ def blind_cases():
         if len(r) >= 5:
             ans[(r[1], r[2])] = r[3]          # (周, 题号) → 用户判的留/撤;同一份答案重复录入以最后一次为准
     for r in _tsv(_p('BLIND_RELABEL', 'blind-relabel.tsv')):   # 12-26 周报 W52:用户在周报里改判的,只改题库答案;blind-audit.tsv 原始作答不动(一致率照当时算)
-        if len(r) >= 4 and (r[1], r[2]) in ans:
+        if len(r) >= 4 and r[3] in ('留', '撤') and (r[1], r[2]) in ans:   # 「题面错」只给 retro.py 看,题库答案不动
             ans[(r[1], r[2])] = r[3]
     cull_rc = {}
     import ledger

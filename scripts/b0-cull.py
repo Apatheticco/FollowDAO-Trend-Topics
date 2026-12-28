@@ -52,6 +52,24 @@ def _head_guard(ids, rc):
     return [i for i in ids if lint.head_speaker_cull(rc, title.get(str(i),''))]
 
 
+def _pool_guard(ids, note):
+    """retro1227(15012):备注池龄 < 题龄 → 池子晚于建题,读数取错合约(判据=lint.pool_younger)。"""
+    import json, sys as _sys
+    _sys.path.insert(0, os.path.expanduser('~/.trend-scout'))
+    import lint
+    try:
+        d=json.load(open(os.environ.get('B0JSON') or os.path.expanduser('~/.trend-scout/b0-latest.json')))
+        rows=d if isinstance(d,list) else (d.get('topics') or [])
+    except Exception:
+        return []
+    ca={str(x.get('id')):x.get('created_at') for x in rows}
+    out=[]
+    for i in ids:
+        m=lint.pool_younger(note, ca.get(str(i)))
+        if m: out.append((i,m))
+    return out
+
+
 def _meme_guard(ids, rc):
     """返回需要人工判的 id 列表(crypto 小币 + rc 不在三类内)。查不到题目信息的按保守=需人工判。"""
     import re
@@ -96,6 +114,12 @@ def main():
         print(f'🚨 12-26 用户定:以下 {len(_hs)} 条是头部发言人观点题,该留、不得机械撤(gates 闸:A闸「三类豁免」表);确有别的理由用 topic.py cull 逐条撤')
         for i in _hs: print(f'   ✋ {i}')
         ids=[i for i in ids if i not in _hs]
+        if not ids: raise SystemExit(1)
+    _py=_pool_guard(ids, note)
+    if _py:
+        print(f'🚨 retro1227:以下 {len(_py)} 条备注引用的池子比题还新(池龄<题龄),读数取错合约——按题面实体重取后用 topic.py cull 逐条撤')
+        for i,m in _py: print(f'   ✋ {i} {m[:80]}')
+        ids=[i for i in ids if i not in {x for x,_ in _py}]
         if not ids: raise SystemExit(1)
     blocked=_meme_guard(ids, rc)
     if blocked:

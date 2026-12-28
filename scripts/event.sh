@@ -3,6 +3,20 @@
 # 文件仍 append-only;同主题多行取末行为当前态(与 circuit.sh 同模式)
 DIR="${EV_DIR:-$HOME/.trend-scout}"; F="$DIR/event-watch.tsv"
 today=$(date '+%Y-%m-%d')
+# fix1228(12-28 用户定):备注里的查询时间比现在还晚 → 不写(判据=topic.event_note_time)。脚本取不到/报错时不拦;TOPIC_CLOCK 注入回归用
+note_time_ok(){   # $1=动作 $2=主题 $3=备注
+  local m
+  m=$(python3 -W ignore -c 'import sys,os
+sys.path.insert(0,sys.argv[1])
+import topic as t
+c=os.environ.get("TOPIC_CLOCK")
+r=t.event_note_time(sys.argv[4],float(c) if c else None)
+if r:
+    print("EVT:"+r)
+    if not os.environ.get("EV_DIR") or os.environ.get("CHECK_HITS"): t.hit("event_note_time","拦","event:"+sys.argv[2],sys.argv[3],"-")' \
+    "$(cd "$(dirname "$0")" && pwd)" "$1" "$2" "$3" 2>/dev/null | sed -n 's/^EVT://p')
+  [ -z "$m" ] || { echo "🚨 $m"; return 1; }
+}
 case "$1" in
 add)
   # event.sh add <date_et> <type> <主题> <时点> <关联id|—> <备注>
@@ -21,6 +35,7 @@ add)
       echo "🚨 $D $HOL 休市——改到下一交易日再挂;确实只是提醒,备注里写明「休市」"; exit 1
     fi
   fi
+  note_time_ok add "$K" "$N" || exit 1
   printf '%s\t%s\t%s\t%s\t—\t%s\tpending\t%s\n' "$D" "$T" "$K" "$W" "$R" "$N" >> "$F"
   echo "✔ 入册: $D [$T] $K";;
 due)
@@ -51,6 +66,7 @@ close)
   K="$2"; ST="$3"; N="$4"
   [ -n "$N" ] || { echo "用法: event.sh close <主题子串> <done|missed> <备注>"; exit 1; }
   case "$ST" in done|missed) ;; *) echo "🚨 状态枚举: done|missed"; exit 1;; esac
+  note_time_ok close "$K" "$N" || exit 1
   # 精确键优先,无精确匹配才子串(v2.9.79b:close "IREN" 曾误关同名长键行)
   M=$(awk -F'\t' -v k="$K" '!/^#/ && $3==k {last=$0} END{print last}' "$F")
   [ -n "$M" ] || M=$(awk -F'\t' -v k="$K" '!/^#/ && index($3,k)>0 {last=$0} END{print last}' "$F")
@@ -62,6 +78,7 @@ defer)
   #   状态不变(仍是待办,下一轮 due 照列),末行备注追加「|延后@<毫秒>:备注」。治 Evose 为过收尾闸把未到时点的关成 missed(11-02 演练 5 项)
   K="$2"; N="$3"
   [ -n "$N" ] || { echo "用法: event.sh defer <主题子串> <备注>"; exit 1; }
+  note_time_ok defer "$K" "$N" || exit 1
   M=$(awk -F'\t' -v k="$K" '!/^#/ && $3==k {last=$0} END{print last}' "$F")
   [ -n "$M" ] || M=$(awk -F'\t' -v k="$K" '!/^#/ && index($3,k)>0 {last=$0} END{print last}' "$F")
   [ -n "$M" ] || { echo "🚨 未匹配到主题: $K"; exit 1; }

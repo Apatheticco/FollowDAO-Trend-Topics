@@ -1911,6 +1911,18 @@ assert not topic.settle_rc('改数字-定稿',o,n,'')
 assert not topic.settle_rc('纠错-自纠',o,n,'盘中数字当时错:前收取错')
 assert not topic.settle_rc('纠错-自纠','MAQ收涨40%','MAQ收涨41%','')
 EOF
+# ── retro1227:撤题备注引用的池子比题还新(15012 量子猫:题 12:01 建、Robinhood 链池 13:40 才建) ──────────────
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ lint.pool_younger(retro1227): 备注池龄<题龄应拦,池龄≥题龄/已核放行"; fail=$((fail+1)); }
+import os,sys,time; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
+import lint
+ca='2026-12-27 12:01:00'; now=time.mktime(time.strptime('2026-12-27 16:15:00','%Y-%m-%d %H:%M:%S'))*1000
+note='Robinhood链池 mc≈204万美元 24h+69%(池龄<3h,非滚动24h窗,未上币安)'
+assert lint.pool_younger(note, ca, now)
+assert not lint.pool_younger(note.replace('池龄<3h','池龄=6.5h'), ca, now)
+assert not lint.pool_younger(note+' 池子晚于建题已核:官方迁移新池', ca, now)
+assert not lint.pool_younger('币安永续 24h -2.4%', ca, now)
+assert not lint.pool_younger(note, None, now)
+EOF
 n=$((n+1)); python3 - <<'EOF' || { echo "❌ pct.py(v3.7.9): --pct 标签自带百分数应按标签本身核对"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout'))
 import pct
@@ -3778,6 +3790,30 @@ print(m.blind_cases()['77']['label'],end=' ')"; done 2>/dev/null)
 n=$((n+1)); [ "$_rl" = "留 撤 " ] || { echo "❌ relabel1226: 改判前后题库答案应为 留→撤,得 $_rl"; fail=$((fail+1)); }
 rm -rf "$_LT"
 fi
+# relabel1227:复盘也认改判表——与生产一致的归「已改判」、题面错归抽样口径、仍不一致的照旧;都不进今天注意;「题面错」不改题库答案
+_LT=$(mktemp -d); mkdir "$_LT/b"
+python3 - "$_LT" <<'PY'
+import hashlib,sys
+d=sys.argv[1]; e=lambda t: hashlib.sha1(f'blind|2026-W99|{t}'.encode()).hexdigest()[:10]
+with open(d+'/e.tsv','w') as f:
+    for t in ('71','72','73','74'):
+        f.write(f"1798260393050\t{e(t)}\t盲审·多撤·归因-伪诱因\t{t}\t2026-W99 你=留/生产=撤 题{t}\t盲审\t2026-12-26\n")
+open(d+'/r.tsv','w').write('# 注释\n1\t2026-W99\t71\t撤\tx\n1\t2026-W99\t72\t题面错\tx\n1\t2026-W99\t73\t留\tx\n')
+open(d+'/b/2026-W99.json','w').write('{"week":"2026-W99","items":[{"n":1,"id":"72","domain":"tradfi","title":"X","prod":"撤"}]}')
+open(d+'/a.tsv','w').write('1\t2026-W99\t72\t留\t撤\t0\n')
+PY
+_rl=$(cd "$D" && ERRORS="$_LT/e.tsv" BLIND_RELABEL="$_LT/r.tsv" COVERAGE_LOG=/dev/null ACTIONS=/dev/null python3 -W ignore -c "import retro;print(';'.join(f\"{e['tid']}={e['cls']}\" for e in retro.load_errors().values()))" 2>&1)
+n=$((n+1)); [ "$_rl" = "71=盲审·已改判;72=盲审·抽样口径;73=盲审·多撤·归因-伪诱因;74=盲审·多撤·归因-伪诱因" ] || { echo "❌ relabel1227①: 改判后的归类不对,得 $_rl"; fail=$((fail+1)); }
+_rl=$(cd "$D" && ACTIONS=/dev/null REJ=/dev/null UNLOGGED=/dev/null DOWNSTREAM_LOG=/dev/null COVERAGE_LOG=/dev/null BLIND_DISAGREE=/dev/null ERRORS="$_LT/e.tsv" FIXES=/dev/null RETRO_DIR="$_LT/rd" BLIND_RELABEL="$_LT/r.tsv" python3 -W ignore retro.py day 2026-12-26 2>&1)
+n=$((n+1)); { printf '%s' "$_rl" | grep -q '盲审·已改判 ×1  🟢' && printf '%s' "$_rl" | grep -q '归因-伪诱因 ×2' && ! printf '%s' "$_rl" | sed -n '/今天注意/,/减法候选/p' | grep -q '已改判\|抽样口径'; } || { echo "❌ relabel1227②: 已改判应记 🟢、不进今天注意,得 $(printf '%s' "$_rl" | head -12)"; fail=$((fail+1)); }
+if [ -f "$D/eval-build.py" ]; then
+_rl=$(cd "$D" && BLIND_DIR="$_LT/b" BLIND_AUDIT="$_LT/a.tsv" BLIND_RELABEL="$_LT/r.tsv" ACTIONS=/dev/null python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('e','eval-build.py');m=u.module_from_spec(s);s.loader.exec_module(m)
+print(m.blind_cases()['72']['label'])" 2>&1)
+n=$((n+1)); [ "$_rl" = "留" ] || { echo "❌ relabel1227③: 「题面错」不该动题库答案,得 $_rl"; fail=$((fail+1)); }
+fi
+rm -rf "$_LT"
 # weekly1226(12-26 周报 W52):restore 过「只有价格」闸/near_line 跳过它;遭盗=硬事件;RIPPLE 不当小币;空闸旧名可查;b0-fetch 拒未知参数;版本门禁查仓库提交
 _LT=$(mktemp -d)
 printf '{"topics":[{"id":10000009991,"domain":"tradfi","title":"Bitdeer收涨12%%","keywords":"BTDR","status":3,"created_at":"%s","closed_ts":%s}]}' "$(date '+%F %T')" "$(( $(date +%s)000 + 80000000 ))" > "$_LT/c.json"
@@ -3797,6 +3833,20 @@ git init -q "$_LT/repo" && git -C "$_LT/repo" -c user.name=t -c user.email=t@t c
 _wv=$(ACTIONS=/dev/null RULES_GIT="$_LT/repo" "$D/weekly-verify.sh" "$_LT/a.none" 2>&1; : > "$_LT/w.md"; ACTIONS=/dev/null RULES_GIT="$_LT/repo" "$D/weekly-verify.sh" "$_LT/w.md" 2>&1)
 n=$((n+1)); printf '%s' "$_wv" | grep -q 'v9.9.8 未在周报里回看' || { echo "❌ weekly1226⑤: 仓库提交里的版本号周报没提应拦"; fail=$((fail+1)); }
 rm -rf "$_LT"
+# ── fix1228(12-28 用户定):事件表备注的查询时间晚于现在要拦,计划时间放行;pool_younger 放行登记 ──
+_f28=$(cd "$D" && python3 -W ignore -c "
+import topic as t,time
+T=lambda mo,d,h,m:time.mktime((2026,mo,d,h,m,20,0,0,-1))
+F=lambda n,*a:bool(t.event_note_time(n,T(*a)))
+bad=[('12-27 16:15 金十搜「芯片法案」无签署确认',12,27,16,12),('23:20 实测:路透仍为将签署',12,25,23,17),('12-24 23:20 Upbit market/all 实查 warning=True',12,24,23,17)]
+ok=[('12-27 16:11 金十搜「芯片法案」',12,27,16,12),('21:30公布,本轮20:00开跑时未出',12,23,21,20),('17:30轮:21:30公布,查名单',11,10,17,13),('23:00 公布,晚间轮处置',12,1,22,50),('22:30 美股开盘看DJT',11,30,22,20),('12-28 16:15 复查收盘',12,27,16,12),('时点 23:00 未到',12,27,22,50)]
+print(sum(F(*x) for x in bad),sum(F(*x) for x in ok),('池子晚于建题已核','pool_younger') in t.WAIVERS)" 2>/dev/null)
+n=$((n+1)); [ "$_f28" = "3 0 True" ] || { echo "❌ fix1228①: 应为「3 0 True」,得「$_f28」"; fail=$((fail+1)); }
+_E28=$(mktemp -d); _c28=$(python3 -c "import time;print(int(time.mktime((2026,12,27,16,12,20,0,0,-1))))")
+_e28(){ EV_DIR="$_E28" CHECK_HITS="$_E28/h.tsv" TOPIC_CLOCK="$_c28" "$D/event.sh" "$@" >/dev/null 2>&1; echo -n "$? "; }
+_r28="$(_e28 add 2026-12-27 review 事件丙 23:00 — 20:00轮看)$(_e28 add 2026-12-27 review 事件丁 23:00 — '16:15 金十搜无')$(_e28 defer 事件丙 '16:15 金十搜无')$(_e28 close 事件丙 done '16:15 金十搜无')$(_e28 defer 事件丙 '16:12 金十搜无')"
+n=$((n+1)); [ "$_r28$(grep -c . "$_E28/event-watch.tsv") $(grep -c event_note_time "$_E28/h.tsv")" = "0 1 1 1 0 2 3" ] || { echo "❌ fix1228②: add/defer/close 三处应拦且不写表、记 3 次命中,得「$_r28」"; fail=$((fail+1)); }
+rm -rf "$_E28"
 
 [ "$fail" -eq 0 ] && {
 

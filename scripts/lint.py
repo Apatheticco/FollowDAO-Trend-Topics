@@ -659,3 +659,27 @@ if __name__=='__main__':
         since=None
         if '--since' in a: since=int(a[a.index('--since')+1])
         print(audit(a[1], since))
+
+
+def pool_younger(note, created_at, now_ms=None):
+    """retro1227(15012 量子猫):撤题备注引用「池龄<3h」的链上池子读数,可题目 12:01 就建了、那个池子 13:40 才建——
+    比题还新的池子不可能是题里说的那个币(同名仿盘/别的链),四查读数取错了合约。复审员挑出后修过两次(规则文字/用例)仍重犯,换到工具层拦。
+    备注里的池龄(小时)< 题龄 → 返回提示;确已核过是同一合约(如迁移新池)在备注写「池子晚于建题已核:<理由>」放行。"""
+    import re as _re, time as _time
+    n = note or ''
+    if '池子晚于建题已核' in n:
+        return None
+    m = _re.search(r'池龄\s*[<＜≈约~]?\s*(\d+(?:\.\d+)?)\s*(h|小时)', n)
+    if not m:
+        return None
+    try:
+        ts = _time.mktime(_time.strptime(str(created_at)[:19], '%Y-%m-%d %H:%M:%S')) * 1000
+    except Exception:
+        return None
+    age = ((now_ms if now_ms is not None else _time.time() * 1000) - ts) / 3.6e6
+    pool = float(m.group(1))
+    if pool + 0.5 < age:
+        return (f'备注引用的池子池龄 {pool:g}h,比题龄 {age:.1f}h 还短——池子在建题之后才出现,不可能是题里那个币'
+                '(同名仿盘或别的链,retro1227 15012);按题面实体换合约重取(dex.py t 看链与池龄,核实后 dex.py pin),'
+                '确属同一合约迁移新池在备注写「池子晚于建题已核:<理由>」')
+    return None

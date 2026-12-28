@@ -20,7 +20,7 @@
   retro.py shadow restore|delete <检查名> ["说明"]   影子退役收尾(12-01):day 自动把零拦截满 30 天的检查放进影子期,
                                    满 14 天 0 命中自动开问默认删除;有命中的复核后 restore 恢复拦截,删完代码记 delete
 错类 = 来源·子类,如「复审挑战·撤因码」「复审挑战·数字」「工具拦截·涨跌幅不符」「漏建」「下游错标」「盲审·多撤·<撤因码>」。
-注入(回归):ACTIONS REJ UNLOGGED DOWNSTREAM_LOG COVERAGE_LOG BLIND_DISAGREE BLIND_DIR ERRORS FIXES RETRO_DIR CHECK_HITS GATE_USAGE GATES。
+注入(回归):ACTIONS REJ UNLOGGED DOWNSTREAM_LOG COVERAGE_LOG BLIND_DISAGREE BLIND_RELABEL BLIND_DIR ERRORS FIXES RETRO_DIR CHECK_HITS GATE_USAGE GATES。
 """
 import os, re, sys, time, json, glob, hashlib, datetime, collections
 
@@ -216,6 +216,22 @@ def blind_errors():
     return out
 
 
+def blind_settle(errs):
+    """12-27(用户「修」):用户事后改判过的盲审题(blind-relabel.tsv)不再算判错。12-26 复盘把 W52 已改判的 3 道和题面写错的 1 道
+    记成「重犯,未修」、又列回周报要用户裁——改判表只有 eval-build.py 读,这里没读。errors.tsv 只追加,所以读时改类。
+    新判与生产一致 → 盲审·已改判;新判「题面错」 → 盲审·抽样口径;仍与生产不一致 → 不动(还是真分歧)。
+    不改 classify_blind:盲审一致率照当时作答算。"""
+    for p in _tsv(_p('BLIND_RELABEL', 'blind-relabel.tsv')):
+        e = errs.get(_eid('blind', p[1], p[2])) if len(p) >= 4 else None
+        if not e:
+            continue
+        m = re.search(r'生产=(留|撤)', e['text'])
+        if p[3] == '题面错':
+            e['cls'] = '盲审·抽样口径'
+        elif m and p[3] == m.group(1):
+            e['cls'] = BLIND_SETTLED
+
+
 def load_errors():
     rows = _tsv(ERR)
     tags = {}
@@ -246,6 +262,7 @@ def load_errors():
             e['cls'] = '漏建·当轮拦下'
     ds_split(errs, tags)
     rc_split(errs, tags)
+    blind_settle(errs)
     return errs
 
 
@@ -365,6 +382,8 @@ LEGACY_EXPECTED = ('不加层', '不再加层')
 # 当轮拦下/抽样口径这几类出现越多说明闸越起效,day/prune/week 都不计「修后又犯」(retro1130:week 原来没排除,
 #   周报 ⑨ 把「漏建·当轮拦下×371」列成修后又犯)
 GREEN_CLASSES = ('漏建·当轮拦下', '行情漂移·当轮拦下', '盲审·抽样口径', '下游错标·检测器误报')   # 12-01:检测器判错不是挂错
+BLIND_SETTLED = '盲审·已改判'   # 12-27:用户事后改判成与生产一致(blind-relabel.tsv)
+GREEN_CLASSES += (BLIND_SETTLED,)
 GREEN_CLASSES += ('复审挑战·撤因码·撤对码偏', '自审发现·撤因码·撤对码偏')   # v3.7.51 Q29:撤对了只是码贴偏,只进周报统计
 
 
@@ -480,6 +499,8 @@ def cmd_day(a):
             state = '🟢 检测器判错(等效代码/生态相关,已登记误报更正),不是挂错'
         elif cls.endswith('·撤因码·' + RC_SPLIT_OK):
             state = '🟢 撤题结论对、只是撤因码贴偏(Q29:只进周报统计,不计重犯;多因按 gates 撤因码多因取码条取码)'
+        elif cls == BLIND_SETTLED:
+            state = '🟢 你已改判成与生产一致(blind-relabel.tsv),不计重犯、不用再裁'
         elif cls == '盲审·抽样口径':
             state = '🟢 抽样口径问题,不是生产判错(非我撤/撤后题面被改写/撤因要背景但没附;v3.7.18、v3.7.40 已改出题)'
         elif ex:
