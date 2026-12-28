@@ -3854,7 +3854,8 @@ f=lambda ti,k:t.us_ticker_missing('tradfi',ti,k) is not None
 print(f('美联储会议纪要将于12月31日凌晨公布','FOMC,美联储'),f('美联储加息，Bloom Energy涨12%','FOMC,BE'),f('自动数据处理公司涨12%','ADP'))" 2>/dev/null)
 n=$((n+1)); [ "$_fb" = "False True True" ] || { echo "❌ fix1228b: 应为「False True True」,得「$_fb」"; fail=$((fail+1)); }
 
-# mon1228(12-28 用户「周一上午专门优化」):板块快讯解析/合并/断流;夜盘字段名写死
+# mon1228(12-28 用户「周一上午专门优化」):板块快讯解析/合并/断流;夜盘字段名写死。asia-open.py 不进 Evose 包(读本机快讯库),沙箱里没有就跳过①②
+if [ -f "$D/asia-open.py" ]; then
 _M8=$(mktemp -d); python3 - "$_M8/n.db" <<'PYM8'
 import sqlite3,sys
 c=sqlite3.connect(sys.argv[1]);c.execute("CREATE TABLE items(src TEXT,ts TEXT,text TEXT)")
@@ -3867,6 +3868,7 @@ _a8="$(_m8 "$_M8/n.db" 28 1 50)"; _b8="$(_m8 "$_M8/n.db" 28 3 30 | tail -2 | tr 
 n=$((n+1)); { echo "$_a8" | grep -q 'ASIA: 候选=4 优先=3 .*(6 分钟前)' && echo "$_a8" | grep -q '稀土永磁 跌⚠️反向' && echo "$_a8" | grep -q '港股·人工智能 涨 .*最大8.82%' && echo "$_a8" | grep -q '其他(不优先):A股猪肉涨$' && [ "$(echo "$_a8" | tail -1)" = "rc=0" ]; } || { echo "❌ mon1228①: 应 4 候选/3 优先、稀土标反向、猪肉归其他,得「$_a8」"; fail=$((fail+1)); }
 n=$((n+1)); { echo "$_b8" | grep -q '断流) rc=2' && [ "$_c8" = "rc=2" ] && echo "$_d8" | grep -q '周末休市) rc=0'; } || { echo "❌ mon1228②: 断流/缺库应 rc=2、周末 rc=0,得「$_b8|$_c8|$_d8」"; fail=$((fail+1)); }
 rm -rf "$_M8"
+fi
 n=$((n+1)); python3 -c "
 import json;k={c['key']:c for c in json.load(open('$D/channels.json'))['channels']}
 o=k['美股期货+夜盘'];a=k['亚洲开盘板块(周一)']
