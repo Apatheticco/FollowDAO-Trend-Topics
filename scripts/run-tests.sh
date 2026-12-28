@@ -3854,6 +3854,16 @@ f=lambda ti,k:t.us_ticker_missing('tradfi',ti,k) is not None
 print(f('美联储会议纪要将于12月31日凌晨公布','FOMC,美联储'),f('美联储加息，Bloom Energy涨12%','FOMC,BE'),f('自动数据处理公司涨12%','ADP'))" 2>/dev/null)
 n=$((n+1)); [ "$_fb" = "False True True" ] || { echo "❌ fix1228b: 应为「False True True」,得「$_fb」"; fail=$((fail+1)); }
 
+# hstech1228(12-28 用户定):恒生科技单列 ±3%;只写恒指的题不算覆盖它;Yahoo 只给一根日线时前收走官方前收;昨天的弃建不算今天的
+_hs=$(cd "$D" && COVERAGE_NOW_MS=1798444800000 python3 -W ignore -c "
+import importlib.util as u;s=u.spec_from_file_location('c','coverage.py');c=u.module_from_spec(s);s.loader.exec_module(c)
+thr,nm=c.IDX['HSTECH.HK']; T=lambda ti:[{'id':1,'domain':'tradfi','title':ti,'keywords':''}]
+g=lambda live,notes=[]:c.covered('HSTECH.HK',nm,live,notes,-3.8,thr,idx=True)[0]
+c._curl=lambda u:{'chart':{'result':[{'meta':{'chartPreviousClose':3621.78,'gmtoffset':28800,'regularMarketTime':1798442466,'regularMarketPrice':3487.89},'timestamp':[1798442466],'indicators':{'quote':[{'close':[3487.89]}]}}]}}
+q=c.quote('HSTECH.HK')
+print(thr, g(T('恒生科技指数收跌3.8%')), g(T('恒指收跌1.5%')), g([],['弃建|恒生科技|跌3.8%无归因|2026-12-27']), g([],['弃建|恒生科技|跌3.8%无归因|2026-12-28']), round((q[0]/q[1]-1)*100,1))" 2>&1)
+n=$((n+1)); [ "$_hs" = "3.0 有题 None None 弃建 -3.7" ] || { echo "❌ hstech1228: 应为「3.0 有题 None None 弃建 -3.7」,得「$_hs」"; fail=$((fail+1)); }
+
 # mon1228(12-28 用户「周一上午专门优化」):板块快讯解析/合并/断流;夜盘字段名写死。asia-open.py 不进 Evose 包(读本机快讯库),沙箱里没有就跳过①②
 if [ -f "$D/asia-open.py" ]; then
 _M8=$(mktemp -d); python3 - "$_M8/n.db" <<'PYM8'
