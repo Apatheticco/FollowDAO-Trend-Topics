@@ -76,7 +76,7 @@ def shadowed():
 
 
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
-WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), ('方向相反仍恢复', 'opposite_live'),
+WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), 
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
            ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('用户点名建', 'pure_single_ban'))
 
@@ -1713,21 +1713,7 @@ def opposite_after_create(t, topics, now_ms=None):
             and _live(o, now_ms) and _same_asset(t, o) and _dir(o.get('title')) == -d]
 
 
-def opposite_live(t, topics, note):
-    """10-21 复盘(10000003181):回滚他人撤题时把过期题闸记成「跨日一律并存」,原文是「方向一致并存、方向相反撤老题」。
-    restore 前查看板:同标的(共享含字母的关键词)且方向相反的在线题存在 → 拦。备注写「方向相反仍恢复:<理由>」放行。"""
-    if '方向相反仍恢复' in (note or ''):
-        return None
-    d = _dir(t.get('title'))
-    if not d or not _live(t):      # 11-14 Q18:恢复的是已过期题→前台只在它自己那几天出现,不与新题同列
-        return None
-    for o in topics or []:
-        if str(o.get('id')) == str(t.get('id')) or o.get('status') != 0 or not _live(o):
-            continue
-        if _same_asset(t, o) and _dir(o.get('title')) == -d:
-            return (f'同标的在线题 {o["id"]}「{o.get("title")}」方向相反——过期题闸:跨日同标的方向一致才并存,方向相反撤老题;'
-                    f'确要恢复在 --note 写「方向相反仍恢复:<理由>」')
-    return None
+# 12-28 Q37(用户会话内定「删掉」):恢复话题时的 opposite_live 检查已删(11 月中旬起恢复 14 次、0 拦截);建题后的反向老题提示 opposite_after_create 保留
 
 
 # 12-21 Q32(零拦截满30天+影子期14天0命中,到期按默认「删除」):price_only 检查已删
@@ -1976,7 +1962,7 @@ def megacap_cull(rc, t, note):
     title = t.get('title') or ''
     if TF_INDEX.search(title) or TF_MACRO.search(title):
         return None
-    mc = megacap_hit(title, t.get('keywords'))
+    mc = megacap_hit(title)   # retro1228:只认标题里点名的超大盘股——只在关键词里的(4498 关键词有 NVDA,标题数字是美光的)不套 3% 线
     xs = [float(x) for x in re.findall(r'(?:涨|跌)(\d+(?:\.\d+)?)%', title)]
     _, mfloor, _ = _megacap()
     if not mc or not xs or max(xs) < mfloor:
@@ -2462,13 +2448,6 @@ def _main():
     elif a.cmd == 'cull':
         cmd_cull(a, c)
     elif a.cmd == 'restore':
-        try:
-            _tops = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'b0-latest.json'))).get('topics', [])
-        except Exception:
-            _tops = []
-        _ol = opposite_live(_current(c, a), _tops, note_of(a))
-        if _ol:
-            block(_ol, 'restore', a.id, a.rc, check='opposite_live')
         cmd_update(a, c, status=0, act='restore')
 
 

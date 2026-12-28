@@ -1963,8 +1963,8 @@ assert 'price_only' not in C.HIT_CHECKS and 'price_only' not in R.WAIVER_RC_OK
 assert "check='price_only'" not in open(os.path.expanduser('~/.trend-scout/topic.py')).read()
 EOF
 
-# ── v3.7.11 每晚复盘 10-21:重复撤因须有在线留存题 / 恢复跨日题须同向 ──────────────
-n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(v3.7.11): 重复对象已撤应拦、恢复方向相反的跨日题应拦"; fail=$((fail+1)); }
+# ── v3.7.11 每晚复盘 10-21:重复撤因须有在线留存题(恢复跨日题须同向 12-28 Q37 已删) ──────────────
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(v3.7.11): 重复对象已撤应拦、opposite_live 应已删"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
 import topic as T
 db={10000003186:{'status':3},13427:{'status':0}}; g=db.get
@@ -1973,12 +1973,9 @@ assert not T.dup_target('重复-同标的','与13427同AGT',13357,g)
 assert T.dup_target('重复-同标的','同日重复',1,g)                                              # 没写留存题 id
 assert not T.dup_target('重复-同标的','与13001重复',1,g)                                        # 查不到不拦
 assert not T.dup_target('缺诱因-未达线','与10000003186',1,g)
-e={'id':10000003181,'title':'AI数据中心商Elice韩国上市首日收跌32%','keywords':'Elice,엘리스,AI数据中心,韩国IPO'}
-tops=[{'id':10000003196,'status':0,'title':'韩国Elice上市次日收涨30%至涨停','keywords':'Elice,엘리스,AI数据中心,韩国IPO'}]
-assert T.opposite_live(e,tops,'')                                                               # 10-21 3181:跨日反向
-assert not T.opposite_live(e,tops,'方向相反仍恢复:测试')
-assert not T.opposite_live({'id':13357,'title':'AGT 24小时跌32%','keywords':'AGT'},[{'id':13427,'status':0,'title':'AGT 24小时跌35%','keywords':'AGT'}],'')
-assert not T.opposite_live({'id':1,'title':'半导体走高，X涨5%','keywords':'半导体'},[{'id':2,'status':0,'title':'半导体下挫，Y跌5%','keywords':'半导体'}],'')   # 泛中文词不算同标的
+# 12-28 Q37 用户定删:恢复时的反向检查锁定已删,建题后的反向老题提示保留
+assert not hasattr(T,'opposite_live') and 'opposite_live' not in dict(T.WAIVERS).values() and hasattr(T,'opposite_after_create')
+assert "check='opposite_live'" not in open(os.path.expanduser('~/.trend-scout/topic.py')).read()
 EOF
 
 # ── 10-22 复盘(13357/13358 两天被撤两次):跨交易日同向不算重复 ──────────────
@@ -2161,12 +2158,9 @@ r=[o['id'] for o in topic.opposite_after_create({'title':'特朗普称暂不打�
 assert r==[3262], r
 assert [o['id'] for o in topic.opposite_after_create({'title':'WTI盘中涨2%','keywords':'WTI'},old)]==[4]
 assert topic.opposite_after_create({'title':'CL概念股跌5%','keywords':'CL'},old)==[]
-# 11-14 用户定 Q18:已过期的反向老题不提示撤、不拦恢复(前台按日期分组,过期题不与新题同列)
+# 11-14 用户定 Q18:已过期的反向老题不提示撤(前台按日期分组,过期题不与新题同列)
 _o=[{'id':7,'status':0,'title':'KOSPI收跌7.6%','keywords':'KOSPI','closed_ts':1000},{'id':8,'status':0,'title':'KOSPI收跌3%','keywords':'KOSPI','closed_ts':9e15}]
 assert [o['id'] for o in topic.opposite_after_create({'title':'KOSPI收涨4.4%','keywords':'KOSPI'},_o)]==[8]
-assert not topic.opposite_live({'id':9,'title':'KOSPI收涨2%','keywords':'KOSPI','closed_ts':1000},_o,'')        # 恢复的题已过期
-assert not topic.opposite_live({'id':9,'title':'KOSPI收涨2%','keywords':'KOSPI','closed_ts':9e15},[_o[0]],'')   # 反向在线题已过期
-assert topic.opposite_live({'id':9,'title':'KOSPI收涨2%','keywords':'KOSPI','closed_ts':9e15},_o,'')            # 都在期仍拦
 # 11-12 用户令修:中文关键词的指数题认不出同标的(3767 台股收跌 vs 3739 台股加权指数收涨)
 tw=[{'id':3739,'status':0,'title':'台股加权指数收涨3.6%，台积电涨4.8%','keywords':'台股,台湾加权指数,台积电,TSMC'},
     {'id':3746,'status':0,'title':'光通信股大涨，剑桥科技港股收涨23%、中际旭创A股涨15%','keywords':'光通信,剑桥科技'},
@@ -3202,6 +3196,7 @@ n=$((n+1)); python3 - <<'EOF2' || { echo "❌ retro1205[轻扫七查]: 带轻扫
 import sys, os; sys.path.insert(0, os.path.expanduser('~/.trend-scout')); import retro as r
 assert r.routine_self('07:00轻扫自审七查:①横向') and r.routine_self('16:00轻扫自审七查:①横向') and r.routine_self('09:40首扫自审七查') and r.routine_self('23:00轮自审七查')
 assert not r.routine_self('复审员观察:七查漏了') and not r.routine_self('轻扫漏建:自审七查未覆盖')
+assert r.routine_self('自审|自审七查:①横向无矛盾④本轮建改题均有价格腿') and r.routine_self('自审｜七查:①横向') and not r.routine_self('自审|复审员观察:七查漏了')   # retro1228
 EOF2
 # ── retro1208:20:00 轮例行留痕写成「七查:①横向…」(没带「自审」)被记成「自审发现·价格腿」🔴修后又犯 ──
 n=$((n+1)); python3 - <<'EOF2' || { echo "❌ retro1208[七查无自审前缀]: 「七查:」开头的例行留痕应认作例行,正文提七查的真发现照算"; fail=$((fail+1)); }
@@ -3268,8 +3263,9 @@ d=t.megacap_cull('缺诱因-未达线',dict(T,title='Rocket Lab涨4.2%',keywords
 e=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'','$_MG/b0.json') is not None
 f=t.cull_title_drift({'id':501,'title':'MSTR跌5%、CRCL跌3.9%'},'按现标题判:两条都缺诱因','$_MG/b0.json') is None
 g=t.cull_title_drift({'id':502,'title':'同一标题'},'','$_MG/b0.json') is None and t.cull_title_drift({'id':503,'title':'x'},'','$_MG/b0.json') is None
-print(a,b,c,d,e,f,g)"); rm -rf "$_MG"
-n=$((n+1)); [ "$_mg" = "True True True True True True True" ] || { echo "❌ w49s45_1205[超大盘撤题护栏/撤前标题漂移]: 得 $_mg"; fail=$((fail+1)); }
+h=t.megacap_cull('缺诱因-未达线',dict(T,title='芯片法案拖累美股芯片股盘前，美光跌4.1%、AMD跌3.1%',keywords='MU,AMD,NVDA'),'') is None and t.megacap_cull('缺诱因-未达线',dict(T,title='英伟达跌4.1%',keywords='MU'),'') is not None
+print(a,b,c,d,e,f,g,h)"); rm -rf "$_MG"
+n=$((n+1)); [ "$_mg" = "True True True True True True True True" ] || { echo "❌ w49s45_1205/retro1228[超大盘撤题护栏/撤前标题漂移/只在关键词里的超大盘不套线]: 得 $_mg"; fail=$((fail+1)); }
 # ── oos1215(样本外复核,用户定):拿不准走默认撤时,标题命中硬事件(上主流大所等)须写「非硬事件:<理由>」才放行(14651 STRN 上 OKX 被默认撤) ──
 _he=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u
