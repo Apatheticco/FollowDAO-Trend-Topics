@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "version": "v3.7.64",
+  "version": "v3.7.73",
   "purpose": "通道清单单一事实源——checklist.sh start 从此生成模板;改通道只改本文件,禁止在 SKILL/脚本里另立清单",
   "modes": [
    "刷新",
@@ -8,7 +8,7 @@
    "轻扫"
   ],
   "note": "mode=both 两种模式都跑;mode=首扫 仅首扫。key 必须与历史 checklists.log.tsv 行名兼容(mark 用子串匹配)；v2.9.81 加 B0机审(机械闸产物,verify 强制)；v3.3.0 okx 三通道由 MCP 改为 okx.py 直连(用户 09-08 裁定去掉 OKX MCP)；v3.7.46 加轻扫:checklist.sh start 轻扫 只取 light=true 的通道(与 mode 字段无关)",
-  "changed": "v3.7.59(12-19 周报 W51 同步包) 摘要影子对照退役(digest.py check 停跑、digest.py all 保留供新闻窗口)、B0console 降为 b0-fetch 失败兜底、长桥块空=失败、news美股兜底补金十 fallback、满 30 天病例沉 LESSONS「gates 12-19 沉降」;v3.7.60(12-19) 通道不变,topic.py 加 old_factor_sector(旧因子+随板块不得写成单名原因);v3.7.64(12-22 用户定「低产出通道可以砍掉」) 退役三条:Wave5鲸鱼、okx-OI、国债DGS——11-24 起 490 次建/改没有一次由它们发现(两次引用 OI 只作旁证,四道收益率题取的是 Yahoo ^TNX/金十);经济日历(出 5 道预告题)、推特双栈(约 20 道题的诱因源)保留;要用时按需跑 okx.py oi / yahoo ^TNX;v3.7.69(12-26 周报 W52) B0console 并进 B0机审 fallback、「摘要影子对照」改名「新闻摘要」、板块矩阵改按需、夜盘个股无原因不建;更早的逐版记录 → LESSONS「gates 12-26 沉降」"
+  "changed": "v3.7.59(12-19 周报 W51 同步包) 摘要影子对照退役(digest.py check 停跑、digest.py all 保留供新闻窗口)、B0console 降为 b0-fetch 失败兜底、长桥块空=失败、news美股兜底补金十 fallback、满 30 天病例沉 LESSONS「gates 12-19 沉降」;v3.7.60(12-19) 通道不变,topic.py 加 old_factor_sector(旧因子+随板块不得写成单名原因);v3.7.64(12-22 用户定「低产出通道可以砍掉」) 退役三条:Wave5鲸鱼、okx-OI、国债DGS——11-24 起 490 次建/改没有一次由它们发现(两次引用 OI 只作旁证,四道收益率题取的是 Yahoo ^TNX/金十);经济日历(出 5 道预告题)、推特双栈(约 20 道题的诱因源)保留;要用时按需跑 okx.py oi / yahoo ^TNX;v3.7.69(12-26 周报 W52) B0console 并进 B0机审 fallback、「摘要影子对照」改名「新闻摘要」、板块矩阵改按需、夜盘个股无原因不建;更早的逐版记录 → LESSONS「gates 12-26 沉降」;v3.7.73(12-28 用户) 加「亚洲开盘板块(周一)」,夜盘取数写死字段名 overnight、周一扩到 9 组板块"
  },
  "channels": [
   {
@@ -174,9 +174,16 @@
   {
    "key": "美股期货+夜盘",
    "mode": "首扫",
-   "call": "Yahoo ES=F/NQ=F/YM=F(coverage.py 同口径,IDX 线 2%/2.5%/2%)+长桥 quote 超大盘 10 只(名单=~/.trend-scout/megacap.json)取 overnight 块 vs 周五/上一交易日收盘",
-   "guard": "11-09 用户定(由来→LESSONS「gates 12-12 沉降」):首扫必跑,周一尤其——期货周日 18:00 ET=周一 07:00 北京开盘、长桥夜盘 20:00-04:00 ET。判线:期货按 IDX 线(过线=要么建要么弃建,漏建对账同口径);超大盘夜盘有诱因 ≥3%;没查到原因的单只股票不建(12-25,过线只表示要去查原因);标题带「期货/夜盘」时段前缀,开盘后按正式盘 update;长桥 overnight 块返回空=取数失败(不当 ✅,走 fallback);换月周(季月交割前约一周)期货涨跌有换月价差,前收由 coverage.py 换同一合约(v3.7.66),仍以现货指数核。填法「✅(N:ES x% NQ y% YM z%;夜盘最大 X ±a%)」",
+   "call": "Yahoo ES=F/NQ=F/YM=F(coverage.py 同口径,IDX 线 2%/2.5%/2%)+长桥 quote 夜盘:字段名是 overnight(不是 overnight_quote,写错会得到 null 而不报错),_jq 照抄:[.[]|{s:.symbol,o:.overnight}|select(.o)|[.s,(((.o.last_done|tonumber)/(.o.prev_close|tonumber)-1)*1000|round/10)]]|sort_by(.[1]) 。平日传超大盘 10 只(名单=~/.trend-scout/megacap.json);周一一次传下列分组全部(后缀 .US):芯片存储[NVDA AMD AVGO TSM MU SNDK]；加密股[COIN MSTR HOOD CRCL MARA CLSK]；AI云[CRWV NBIS IREN APLD]；稀土[MP USAR CRML UUUU]；核电[OKLO SMR CCJ NNE]；量子[IONQ RGTI QBTS QUBT]；航天[SPCX RKLB ASTS LUNR]；中概[BABA PDD JD NIO XPEV LI]；其余超大盘[AAPL GOOGL MSFT AMZN META TSLA]",
+   "guard": "11-09 用户定(由来→LESSONS「gates 12-12 沉降」):首扫必跑,周一尤其——期货周日 18:00 ET=周一 07:00 北京开盘、长桥夜盘 20:00-04:00 ET。判线:期货按 IDX 线(过线=要么建要么弃建,漏建对账同口径);超大盘夜盘有诱因 ≥3%;没查到原因的单只股票不建(12-25,过线只表示要去查原因);标题带「期货/夜盘」时段前缀,开盘后按正式盘 update;周一夜盘板块(12-28 用户「周一上午专门优化」):同组 ≥4 只同向且其中 ≥2 只 ≥5% → 查原因,有源写明原因才建「夜盘」板块题,查不到原因挂 event 到 17:00 轮看盘前;长桥 overnight 块返回空=先核字段名再重拉一次,仍空才算取数失败(不当 ✅,走 fallback);换月周(季月交割前约一周)期货涨跌有换月价差,前收由 coverage.py 换同一合约(v3.7.66),仍以现货指数核。填法「✅(N:ES x% NQ y% YM z%;夜盘最大 X ±a%)」",
    "fallback": "Yahoo 取不到→Hyperliquid xyz:XYZ100/OKX QQQ-USDT-SWAP 作期货替身并标 ⚠️;长桥失败→HL xyz 股票永续"
+  },
+  {
+   "key": "亚洲开盘板块(周一)",
+   "mode": "首扫",
+   "call": "周一首扫跑两次:扫描时一次、漏建对账之前再一次(快讯入库晚约 11–25 分钟,第二次才看得到 09:35 后的)。① python3 ~/.trend-scout/asia-open.py(读本机金十快讯,列 A股/港股板块异动);② 长桥 top_movers markets=[\"HK\",\"CN\"] limit=50(港股异动个股,自己按板块归);③ 长桥 news_search「A股三大股指早盘 概念走强」「港股 早盘 板块 领跌」(盘面稿,常写成分与原因)。候选用长桥 quote 拉成分现价再判",
+   "guard": "12-28 用户「周一上午这一轮专门优化一下」:周一必跑,非周一填「✅(0:非周一)」。①②③只给候选,快讯里的涨幅不进标题。建题线:同板块 ≥4 只同向(长桥现价)且其中 ≥2 只 ≥5%;有一线源写明原因的写进标题,不受 5% 限制但仍要 ≥4 只同向;没有原因就只写涨跌、不写因果。每轮最多建 2 道,优先科技/资源/大政策影响的板块,不为凑数建;同事件只建一道。标题写「盘中」,topic.py 自动挂收盘定稿;A股/港股休市日填「✅(0:休市)」。填法「✅(N:候选 N 条,建 x/弃 y,弃的写板块名)」;asia-open.py 退出码 2(断流)且 ②③ 也取不到才记 ⚠️",
+   "fallback": "asia-open.py 断流→金十 MCP list_flash 直接翻 09:15 之后的;长桥断连→Yahoo 逐只核成分"
   },
   {
    "key": "本周前瞻(周一)",

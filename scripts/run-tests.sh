@@ -3854,6 +3854,24 @@ f=lambda ti,k:t.us_ticker_missing('tradfi',ti,k) is not None
 print(f('美联储会议纪要将于12月31日凌晨公布','FOMC,美联储'),f('美联储加息，Bloom Energy涨12%','FOMC,BE'),f('自动数据处理公司涨12%','ADP'))" 2>/dev/null)
 n=$((n+1)); [ "$_fb" = "False True True" ] || { echo "❌ fix1228b: 应为「False True True」,得「$_fb」"; fail=$((fail+1)); }
 
+# mon1228(12-28 用户「周一上午专门优化」):板块快讯解析/合并/断流;夜盘字段名写死
+_M8=$(mktemp -d); python3 - "$_M8/n.db" <<'PYM8'
+import sqlite3,sys
+c=sqlite3.connect(sys.argv[1]);c.execute("CREATE TABLE items(src TEXT,ts TEXT,text TEXT)")
+R=[('01:28','A股量子科技板块高开，天融信涨停，浙江东方跟涨。'),('01:33','A股稀土永磁板块短线拉升，华宏科技涨停，盛和资源跟涨。'),('01:40','A股稀土永磁板块回落走低，中稀有色跌超5%，盛和资源跟跌。'),
+('01:41','港股人工智能股走强，智谱(02513.HK)涨8.82%，迅策(03317.HK)涨7.92%。'),('01:42','A股猪肉板块走高，天邦食品涨停。'),('01:43','沪深300指数跌超1%，A股三大股指走低。'),('01:44','特朗普称不会签署芯片出口法案。'),('00:50','A股芯片板块走高，某某涨停。')]
+c.executemany("INSERT INTO items VALUES('jin10',?,?)",[(f'2026-12-28T{a}:00+00:00',b) for a,b in R]);c.commit()
+PYM8
+_m8(){ NEWS_ALERT_DB="$1" ASIA_NOW=$(python3 -c "import calendar;print(calendar.timegm((2026,12,$2,$3,$4,0)))") python3 "$D/asia-open.py" 2>/dev/null; echo "rc=$?"; }
+_a8="$(_m8 "$_M8/n.db" 28 1 50)"; _b8="$(_m8 "$_M8/n.db" 28 3 30 | tail -2 | tr '\n' ' ')"; _c8="$(_m8 "$_M8/none.db" 28 1 50 | tail -1)"; _d8="$(_m8 "$_M8/n.db" 27 1 50 | tr '\n' ' ')"
+n=$((n+1)); { echo "$_a8" | grep -q 'ASIA: 候选=4 优先=3 .*(6 分钟前)' && echo "$_a8" | grep -q '稀土永磁 跌⚠️反向' && echo "$_a8" | grep -q '港股·人工智能 涨 .*最大8.82%' && echo "$_a8" | grep -q '其他(不优先):A股猪肉涨$' && [ "$(echo "$_a8" | tail -1)" = "rc=0" ]; } || { echo "❌ mon1228①: 应 4 候选/3 优先、稀土标反向、猪肉归其他,得「$_a8」"; fail=$((fail+1)); }
+n=$((n+1)); { echo "$_b8" | grep -q '断流) rc=2' && [ "$_c8" = "rc=2" ] && echo "$_d8" | grep -q '周末休市) rc=0'; } || { echo "❌ mon1228②: 断流/缺库应 rc=2、周末 rc=0,得「$_b8|$_c8|$_d8」"; fail=$((fail+1)); }
+rm -rf "$_M8"
+n=$((n+1)); python3 -c "
+import json;k={c['key']:c for c in json.load(open('$D/channels.json'))['channels']}
+o=k['美股期货+夜盘'];a=k['亚洲开盘板块(周一)']
+assert 'o:.overnight}' in o['call'] and '稀土[MP USAR' in o['call'] and a['mode']=='首扫' and not a.get('light') and 'asia-open.py' in a['call'] and '非周一' in a['guard']" 2>/dev/null || { echo "❌ mon1228③: channels.json 缺夜盘字段写法或周一亚洲板块通道"; fail=$((fail+1)); }
+
 [ "$fail" -eq 0 ] && {
 
 if [ "$skip" -gt 0 ]; then
