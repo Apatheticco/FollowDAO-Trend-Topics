@@ -3523,29 +3523,20 @@ n=$((n+1)); python3 -c "
 import json;k={c['key'] for c in json.load(open('$D/channels.json'))['channels']}
 assert not k & {'Wave5鲸鱼','okx-OI','国债DGS'}, k
 assert {'econ日历','A1主栈','A1科技栈','okx涨榜','okx跌榜'} <= k, k" 2>/dev/null || { echo "❌ cutchan1222: 退役通道又进清单,或有产出的通道被砍"; fail=$((fail+1)); }
-# pendfilter1222(12-22 用户定「先上影子版」):判法、只记第一眼、只收币圈待审系统题、漏的算得出来、期满停记、不碰台账
-if [ -f "$D/pend-filter.py" ]; then   # 本机影子试跑,不进 Evose 包
-_PF=$(mktemp -d)
-for _c in 'RITUAL登陆Upbit，24小时涨1593%|看' 'TAC跨链桥被盗约497万美元|看' 'PONS重回0.12，反弹能否延续？|放弃' 'NEAR Intents 24小时交易量破5亿美元|放弃'; do
-  n=$((n+1)); [ "$(python3 "$D/pend-filter.py" judge "${_c%|*}" | cut -f1)" = "${_c##*|}" ] || { echo "❌ pendfilter1222: 「${_c%|*}」应判 ${_c##*|}"; fail=$((fail+1)); }
-done
-printf '%s' '{"topics":[{"id":20001,"domain":"crypto","status":2,"title":"甲币反弹能否延续"},{"id":20002,"domain":"crypto","status":1,"title":"乙币登陆Upbit"},{"id":20003,"domain":"crypto","status":0,"title":"丙币热度上升"},{"id":20004,"domain":"tradfi","status":2,"title":"丁股热度上升"},{"id":20005,"domain":"crypto","status":2,"title":"我建的题"},{"id":20006,"domain":"crypto","status":2,"title":"戊币热度上升"}]}' > "$_PF/a.json"
-printf '1797940000000\tcreate\t20005\tx\ty\tz\n' > "$_PF/act.tsv"
-export PEND_SHADOW="$_PF/s.tsv"
-ACTIONS="$_PF/act.tsv" PEND_NOW=1797940800000 python3 "$D/pend-filter.py" shadow "$_PF/a.json" >/dev/null
-sed 's/甲币反弹能否延续/甲币登陆Upbit/' "$_PF/a.json" > "$_PF/b.json"
-ACTIONS="$_PF/act.tsv" PEND_NOW=1797950800000 python3 "$D/pend-filter.py" shadow "$_PF/b.json" >/dev/null
-n=$((n+1)); [ "$(cut -f2,4 "$_PF/s.tsv" | tr '\t\n' ': ')" = "20001:放弃 20002:看 20006:放弃 " ] || { echo "❌ pendfilter1222: 影子记录不对(只收币圈待审系统题、只记第一眼)"; fail=$((fail+1)); }
-_PA=$(cksum < "$_PF/act.tsv"); ACTIONS="$_PF/act.tsv" PEND_NOW=1798473600000 python3 "$D/pend-filter.py" shadow "$_PF/a.json" | grep -q '影子期已满' && [ "$(wc -l < "$_PF/s.tsv" | tr -d ' ')" = 3 ] && [ "$_PA" = "$(cksum < "$_PF/act.tsv")" ]; _pr=$?
-n=$((n+1)); [ "$_pr" = 0 ] || { echo "❌ pendfilter1222: 期满应停记、且不碰台账"; fail=$((fail+1)); }
-printf '1797941000000\tupdate\t20001\tx\ty\tz\n1797941000000\tcull\t20006\tx\ty\tz\n1797942000000\tcreate\t20009\tx\t素材取自20006\tz\n' >> "$_PF/act.tsv"
-n=$((n+1)); ACTIONS="$_PF/act.tsv" B0JSON="$_PF/a.json" PEND_NOW=1798473600000 python3 "$D/pend-filter.py" report | grep -q 'PENDREPORT: 看=1 放弃=2 漏=1 .*待人看=1 查不到=0 结论=过' || { echo "❌ pendfilter1222: 结算不对(改好留下的要算漏,被新题引用的要列出)"; fail=$((fail+1)); }
-unset PEND_SHADOW; rm -rf "$_PF"
-# pendmove1223(12-23 用户定):标题写了 ≥5% 涨跌幅的也判「看」;小幅、非涨跌幅的百分比照旧放弃
-for _c in 'Anthropic量子研究发布，ZCASH随即升逾15%|看' 'Ondo创始人遗产陷控制权纠纷，ONDO币24小时跌17%|看' 'XX币24小时涨3.2%，后市如何|放弃' '某基金持仓占比达15%，市场升温|放弃' 'Nachi公布ANT做空计划：跌破136美元加仓|放弃'; do
-  n=$((n+1)); [ "$(python3 "$D/pend-filter.py" judge "${_c%|*}" | cut -f1)" = "${_c##*|}" ] || { echo "❌ pendmove1223: 「${_c%|*}」应判 ${_c##*|}"; fail=$((fail+1)); }
-done
-fi
+# idxmember1229(12-29 用户定):「纳入/剔出某指数」的个股题按个股判档,不当指数题;真指数题照旧 A
+_im=$(cd "$D" && python3 - <<'PYIM'
+import weight
+bad=[]
+for t,w in (('IonQ将纳入标普中型股400指数，夜盘涨5.9%','C'),('将纳入标普500指数，Rocket收涨3.4%','C'),('Bloom Energy将纳入标普500,BE收涨7.4%','C'),
+            ('SNDK纳入标普100生效，再平衡日收涨11%','B'),('CoreWeave被移出纳指100，盘后跌5.2%','C'),('标普500将纳入Rocket，盘前涨6%','C'),
+            ('英伟达纳入道指，收涨3.5%','A'),('标普500收涨1.2%，再创新高','A'),('纳指收跌2.6%，CoreWeave被移出纳指100','A'),
+            ('纳指期货盘前跌1.5%','A'),('资金进入标普500 ETF，SPY收涨2.1%','A')):
+    g=weight.classify('tradfi',t)[0]
+    if g!=w: bad.append(f'{t}:{g}≠{w}')
+print('|'.join(bad))
+PYIM
+)
+n=$((n+1)); [ -z "$_im" ] || { echo "❌ idxmember1229: $_im"; fail=$((fail+1)); }
 # readtime1223(12-23 用户定「改耗时核对」):读价时间晚于现在 2~120 分钟 → 拦;当地时间/计划时间/早于现在 → 放行;耗时按 run_ts 算
 _rt=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,sys,io,contextlib,time

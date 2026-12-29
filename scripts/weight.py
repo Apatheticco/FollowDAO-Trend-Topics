@@ -57,6 +57,13 @@ def _names_hit(names, text):
     return None
 
 
+def _index_title(title):
+    """去掉「纳入/剔出某指数」这类说法再判指数档:主体是那只个股,不是指数(12-29 用户定)。
+    实录:RKT(12-08)、IONQ(12-29) 纳入标普都被判成美股指数 A 档,靠人工改 C。"""
+    p = cfg().get('index_member')
+    return re.sub(p, '', title or '') if p else (title or '')
+
+
 def _megacap_names():
     try:
         return json.load(open(os.environ.get('MEGACAP_JSON') or os.path.join(D, 'megacap.json'), encoding='utf-8')).get('names') or {}
@@ -102,6 +109,7 @@ def classify(domain, title, kws='', note=''):
     # ---- tradfi ----
     mega, core = _megacap_names(), c.get('core_us') or {}
     subj = subject(title)
+    idx_title = _index_title(title)
     asia = re.search(c['asia_markers'], hay) or (note and re.search(c['asia_note_markers'], note))
     asia_subj = bool(subj and re.search(c['asia_markers'], subj))
 
@@ -115,21 +123,24 @@ def classify(domain, title, kws='', note=''):
     m = re.search(c['policy'], title)
     if m:
         # 主切面=价格腿是指数/宏观资产/超大盘股;没有价格动作的(预告、公告形态)本身就是事件主体,也算主切面
-        lead = (not PRICE.search(title)) or re.search(c['us_index'], title) or re.search(c['macro_assets'], title) or _names_hit(mega, subj or title)
+        lead = (not PRICE.search(title)) or re.search(c['us_index'], idx_title) or re.search(c['macro_assets'], title) or _names_hit(mega, subj or title)
         if lead and not asia_subj and not (asia and not PRICE.search(title)):
             return out('A', f'主权政策主切面({m.group(0)})')
         if asia:
             return out('C', f'亚股(政策次切面:{m.group(0)})')
         return out('B', f'主权政策次切面({m.group(0)})')
 
-    if not asia and re.search(c['us_index'], title):
-        return out('A', f'美股指数({re.search(c["us_index"], title).group(0)})')
+    if not asia and re.search(c['us_index'], idx_title):
+        return out('A', f'美股指数({re.search(c["us_index"], idx_title).group(0)})')
     # 11-12 修:点名公司(Anthropic 等)另认发行价/定价/招股/估值+金额——「FT称Anthropic拟上调发行价，估值或超1.5万亿美元」原判 C
     _named = any(n.lower() in title.lower() for n in c['mega_deal_names'])
     if (_named and re.search(c.get('mega_deal_name_words') or c['mega_deal_words'], title)) or \
             (re.search(c['mega_deal_words'], title) and _yi_usd(title) >= c.get('mega_deal_min_usd_yi', 100)):
         return out('A', '百亿美元级IPO/并购')
 
+    # 「纳入某指数，再平衡日收涨X%」:价格动作前面不是公司名,改看全标题
+    if idx_title != title and not (_names_hit(mega, subj) or _names_hit(core, subj)):
+        subj = ''
     # 单名题看主体;认不出主体才看全标题
     if subj:
         if asia_subj or (note and re.search(c['asia_note_markers'], note) and not _names_hit(mega, subj) and not _names_hit(core, subj)):
