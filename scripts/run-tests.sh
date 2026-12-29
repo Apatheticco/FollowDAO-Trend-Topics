@@ -3880,6 +3880,23 @@ import json;k={c['key']:c for c in json.load(open('$D/channels.json'))['channels
 o=k['美股期货+夜盘'];a=k['亚洲开盘板块(周一)']
 assert 'o:.overnight}' in o['call'] and '稀土[MP USAR' in o['call'] and a['mode']=='首扫' and not a.get('light') and 'asia-open.py' in a['call'] and '非周一' in a['guard']" 2>/dev/null || { echo "❌ mon1228③: channels.json 缺夜盘字段写法或周一亚洲板块通道"; fail=$((fail+1)); }
 
+# retro1229(12-29 每晚复盘):①「盘中跌…，前一日…收涨」不算已定稿,要挂收盘复查;真定稿的照旧不挂 ②迁往以太坊的小币题判 D,以太坊自己的题仍 C
+_r29=$(mktemp -d); : > "$_r29/ev.tsv"
+_a29=$(cd "$D" && EVENT_WATCH="$_r29/ev.tsv" python3 -W ignore -c "
+import importlib.util as u,types,io,contextlib
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+calls=[];t.subprocess=types.SimpleNamespace(run=lambda a,**k:(calls.append(a),types.SimpleNamespace(stdout='',stderr=''))[1])
+def g(x):
+    calls.clear()
+    with contextlib.redirect_stdout(io.StringIO()): t.auto_review(99,x,'XRX','tradfi')
+    return len(calls)
+print(g('XRX盘中跌6.5%，前一日因纸质备份炒作收涨35%'),g('XRX盘中一度跌9%，收跌6%'),g('XRX盘中跌6.5%'))
+import weight as W
+f=lambda ti,k:W.classify('crypto',ti,k)[0]
+print(f('Initia将关停L1并迁往以太坊，INIT短线几无反应','INIT,Initia'),f('以太坊将暂停自动罚没，ETH报1546美元','ETH'),f('以太坊主网升级，验证者须更新','以太坊'),f('SOL跌5%，某项目迁往以太坊','某项目'))" 2>&1)
+n=$((n+1)); [ "$_a29" = $'1 0 1\nD C C C' ] || { echo "❌ retro1229[前一日收涨仍挂复查/迁移目的地不算主流币]: 应「1 0 1 / D C C C」,得 $(echo $_a29)"; fail=$((fail+1)); }
+rm -rf "$_r29"
+
 [ "$fail" -eq 0 ] && {
 
 if [ "$skip" -gt 0 ]; then

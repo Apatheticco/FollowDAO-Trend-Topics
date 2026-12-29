@@ -90,8 +90,13 @@ def classify(domain, title, kws='', note=''):
                 if re.search(r'(?<![A-Za-z])' + re.escape(tk) + r'(?![A-Za-z])', title):
                     return out(tier, f'{lab}({tk},加密域)')
         majors = set(c['major_coins'])
-        if any(k.upper() in majors for k in ks) or any(re.search(r'(?<![A-Za-z])' + m + r'(?![A-Za-z])', title) for m in majors) \
-                or any(a.upper() in hay.upper() for a in c.get('major_coin_aliases', [])):
+        # 12-29 复盘(15053「Initia将关停L1并迁往以太坊，INIT短线几无反应」原判主流币):迁移目的地不是主体,先去掉再找主流币
+        dest = '|'.join(re.escape(x) for x in sorted(majors | set(c.get('major_coin_aliases', [])), key=len, reverse=True))
+        dest_re = re.compile(r'(?:迁往|迁移到|迁移至|迁到|迁至|转往|搬到|搬往)\s*(?:' + dest + r')(?![A-Za-z])', re.I)
+        title_m = dest_re.sub('', title)
+        hay_m = title_m + ' ' + ' '.join(ks)
+        if any(k.upper() in majors for k in ks) or any(re.search(r'(?<![A-Za-z])' + m + r'(?![A-Za-z])', title_m) for m in majors) \
+                or any(a.upper() in hay_m.upper() for a in c.get('major_coin_aliases', [])):
             return out('C', '主流币')
         # 「币安合约成交额X亿美元」是小币纯行情题的价格腿,「币安上线/Alpha」是小币上币事件——都不算头部机构本身的事
         ent_hay = re.sub(r'(币安|Binance|OKX|Coinbase)(合约|现货|永续)?(24小时)?成交额?[\d.]+\s*(亿|万)?美元', '', title)

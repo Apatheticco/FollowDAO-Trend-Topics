@@ -663,13 +663,15 @@ def _fmt_ms(ms):
 
 
 SETTLED = re.compile(r'收涨|收跌|收平|收于|收盘')
+# 12-29 复盘(10000004503「XRX盘中跌6.5%，前一日…收涨35%」被当成已定稿、没挂收盘复查):说的是前一天收盘的那半句不算定稿
+PRIOR_SETTLED = re.compile(r'(?:前一日|前一天|前一交易日|上一交易日|昨日|昨天|前日|此前)[^，、；。]*?(?:收涨|收跌|收平|收于|收盘)')
 
 
 def auto_review(tid, title, keywords, domain, closed_ms=None, extra=''):
     if domain != 'tradfi' or '盘中' not in (title or '') or os.environ.get('TOPIC_NO_REVIEW'):
         return
     # 12-16 复盘(10000004373「盘中跌破35000点后V转，收涨2.1%」定稿后又被挂次日复查):标题已写收盘数字=已定稿,不再挂
-    if SETTLED.search(title or ''):
+    if SETTLED.search(PRIOR_SETTLED.sub('', title or '')):
         print('  ↳ 标题已写收盘数字(已定稿),不挂收盘复查')
         return
     ev = os.environ.get('EVENT_WATCH') or os.path.join(D, 'event-watch.tsv')
