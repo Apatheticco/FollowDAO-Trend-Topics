@@ -3537,6 +3537,15 @@ print('|'.join(bad))
 PYIM
 )
 n=$((n+1)); [ -z "$_im" ] || { echo "❌ idxmember1229: $_im"; fail=$((fail+1)); }
+# safewarn1229(12-29 用户定,第三周抽查 14807):催用户撤资的安全警告算硬事件,不进机械撤命令;普通观点题、机构减持不受影响
+_sw=$(cd "$D" && python3 -W ignore - <<'PYSW'
+import lint
+bad=[t for t in ('JUSTIN DRAKE：Tornado Cash数日内需撤资','TORNADO CASH撤资提醒，BN254曲线被指不安全','以太坊研究员警告 BN254 曲线安全性失效，建议 Tornado Cash 用户有序撤出资产','BULLPENFI安全存疑，Ansem建议撤资') if not lint.hard_event(t)]
+bad+=[t for t in ('分析师：ETH后市仍看多','阿联酋资方退出World Liberty，WLFI涨7.6%','某基金从比特币ETF撤资12亿美元') if lint.hard_event(t)]
+print('|'.join(bad))
+PYSW
+)
+n=$((n+1)); [ -z "$_sw" ] || { echo "❌ safewarn1229: $_sw"; fail=$((fail+1)); }
 # readtime1223(12-23 用户定「改耗时核对」):读价时间晚于现在 2~120 分钟 → 拦;当地时间/计划时间/早于现在 → 放行;耗时按 run_ts 算
 _rt=$(cd "$D" && python3 -W ignore -c "
 import importlib.util as u,sys,io,contextlib,time
