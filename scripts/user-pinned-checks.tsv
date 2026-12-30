@@ -14,3 +14,4 @@ pure_single_extreme	单名纯行情没法并题时标题写近期新高(12-19 �
 pure_single_merge	纯行情单名并题(12-18 用户定;12-26 周报 W52 用户批补列)
 pure_single_ban	只有价格的单只股票不进榜单(12-25 用户定;12-26 周报 W52 用户批补列)
 pure_major_merge	主流币同向纯行情并成一道(12-25 用户定;12-26 周报 W52 用户批补列)
+en_coin_word	事件＋币价标题须写「币」(12-30 用户「都做」:英文译成 stock price)

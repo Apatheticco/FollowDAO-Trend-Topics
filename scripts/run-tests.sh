@@ -3897,6 +3897,24 @@ print(f('Initia将关停L1并迁往以太坊，INIT短线几无反应','INIT,Ini
 n=$((n+1)); [ "$_a29" = $'1 0 1\nD C C C' ] || { echo "❌ retro1229[前一日收涨仍挂复查/迁移目的地不算主流币]: 应「1 0 1 / D C C C」,得 $(echo $_a29)"; fail=$((fail+1)); }
 rm -rf "$_r29"
 
+# entitle1230(12-30 用户「都做」:英文标题译错 18/238):①事件＋币价没写「币」拦,纯行情/主流币/股票/已写币/豁免/加字超 30 不拦 ②易译错写法提示 ③英文丢代码/拼错要报、中文本来写股票的不再误报 ④Moderna 主体可不写代码
+_e30=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u,io,contextlib
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+def c(x,rc='有诱因-多源',n='',d='crypto'):
+    with contextlib.redirect_stdout(io.StringIO()): return int(bool(t.en_coin_word(d,rc,x,n)))
+print(c('MAGMA上线Upbit，24小时涨366%'),c('获Tether战略投资，ENA 24小时涨24%'),c('Upbit上线IOTX韩元交易对，IOTX 24h涨9%'),'|',
+      c('Bittensor因异常转账停摆，TAO币24小时跌7.8%'),c('HOME 24小时涨94%，币安合约成交1.5亿美元','承接更新'),c('ZEC 24小时涨10%','纯行情-A定则'),c('美法官叫停合约，HYPE跌5.9%'),
+      c('韩国否决Naver收购Upbit母公司，NAVER跌1.6%'),c('Initia遭黑客盗350万美元主网停摆，INIT跌4.5%'),c('获Upbit上线现货，NOT 24小时涨56%',n='币字已核:回归'),c('Hylo紧急暂停，稳定币hyUSD跌19%'),c('标普纳入，IONQ涨5%',d='tradfi'))
+h=lambda x:len(t.en_traps(x))
+print(h('中远海能收涨9.4%录十连涨'),h('彭博下调新云资本开支'),h('韩国多所宣布下架WAVES'),h('韩国三大所将下架INIT，Bithumb上24小时跌13%'),h('会议纪要将于12月31日凌晨公布'),h('拟通过ATM增发6亿股'),'|',
+      h('会议纪要将于北京时间12月31日凌晨公布'),h('油轮运价急升，中远海能收涨9.4%，已连涨十个交易日'),h('美法官叫停Coinbase股票永续合约，HYPE跌5.9%'),h('芯片股收涨，AMD涨5.8%'))
+w=lambda *a:len(t.en_title_warns(*a))
+print(w('币安上线PREDICT现货','Binance will list PREDIT spot trading'),w('疫苗案胜诉，MRNA收涨6.9%','mRNA shares rose 6.9%.'),w('MAGMA上线Upbit，24小时涨366%','MAGMA listed on Upbit, and its stock price surged 366%','crypto'),'|',
+      w('RIVER涨9%，多条Rollup停摆','River rose 9%; multiple rollups halted'),w('BLSH股票代币化获函','BLSH stock tokenization received a letter','crypto'),w('Bitmax拟清仓BTC，收涨30%','Bitmax plans to liquidate BTC; shares closed up 30%','crypto'))
+print(t.us_ticker_missing('tradfi','Moderna疫苗案胜诉，收涨6.9%','MRNA,Moderna') is None,t.us_ticker_missing('tradfi','德康医疗收跌16%','DXCM') is None)" 2>&1)
+n=$((n+1)); [ "$_e30" = $'1 1 1 | 0 0 0 0 0 0 0 0 0\n1 1 1 2 1 1 | 0 0 0 0\n1 1 1 | 0 0 0\nTrue False' ] || { echo "❌ entitle1230[英文标题易译错]: 得 $_e30"; fail=$((fail+1)); }
+
 [ "$fail" -eq 0 ] && {
 
 if [ "$skip" -gt 0 ]; then

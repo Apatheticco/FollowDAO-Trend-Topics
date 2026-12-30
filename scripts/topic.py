@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), 
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('用户点名建', 'pure_single_ban'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('用户点名建', 'pure_single_ban'), ('币字已核', 'en_coin_word'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -560,16 +560,98 @@ def en_title_warns(zh, en, domain=None):
     if not en or en.strip() == (zh or '').strip():
         return w
     e = en.lower()
-    if re.search(r'指示|预示|预计|拟', zh or '') and re.search(r'\b(opened|opens|closed) (at|up|down)\b', e):
+    if (re.search(r'指示|预示|预计|拟', zh or '') and not re.search(r'收[涨跌平于]', zh or '')   # 12-30:14904「拟清仓…，收涨30%」本来就是收盘
+            and re.search(r'\b(opened|opens|closed) (at|up|down)\b', e)):
         w.append('中文是指示/预计口径,英文成了已发生(opened/closed)')
     if re.search(r'\bu\.?s\.? stocks?\b', e) and '美股' not in (zh or ''):
         w.append('中文没写美股,英文出现「US stocks」——「美光/美团」类公司名被拆译,标题里加 ticker 锚定主体')
-    if (domain or '') == 'crypto' and re.search(r'\bstocks?\b|\bshares?\b', e):
+    if (domain or '') == 'crypto' and not re.search(r'股|收[涨跌]', zh or '') and re.search(r'\bstocks?\b|\bshares?\b', e):   # 12-30:中文本来写股票的(股票代币化/股票合约/AI股)不算
         w.append('crypto 题英文出现 stock/shares')
     for num in re.findall(r'\d+(?:\.\d+)?%', zh or ''):
         if num not in en:
             w.append(f'标题里的 {num} 在英文标题里没有')
+    for tok in latin_lost(zh, en):
+        w.append(f'标题里的「{tok}」在英文标题里找不到或拼法变了')
     return w
+
+
+LATIN_TOK = re.compile(r'(?<![A-Za-z0-9.])[A-Za-z][A-Za-z0-9.&]*[A-Za-z0-9](?![A-Za-z0-9])')
+
+
+def latin_lost(zh, en):
+    """12-30(用户「都做」):中文标题里的英文代码/名字原样照抄就行,系统翻译却会改——PREDICT→PREDIT、MRNA→mRNA、Turbos→TurboOps、
+    ATM(增发)→ATMs。整词在英文里找:原样、首字母大写(RIVER→River)、全大写,或小写复数(Rollup→rollups)都算在。"""
+    out = []
+    for tok in dict.fromkeys(LATIN_TOK.findall(zh or '')):
+        if tok.lower() in ('24h', 'vs'):
+            continue
+        forms = {tok, tok.upper(), tok[0].upper() + tok[1:], tok[0].upper() + tok[1:].lower()}
+        if not tok.isupper():
+            forms |= {tok.lower(), tok.lower() + 's', tok + 's'}
+        if not any(re.search(r'(?<![A-Za-z])' + re.escape(f) + r'(?![A-Za-z])', en or '') for f in forms):
+            out.append(tok)
+    return out
+
+
+# 12-30 用户「都做」:近 30 天 238 道在线题的英文标题 18 道译错(约 8%),13 道换个中文写法能避开。已改对过的写法在前(✓=改后英文读过是对的)。
+EN_TRAPS = (
+    (re.compile(r'(?:录|收获|创下?|迎)?[\d.]+%[，、]?(?:录|收获|迎)?[一二三四五六七八九十\d]+连[涨跌]'), '连涨和涨幅粘在一起会译成「每天都涨这么多」✓', '拆成另一句「，已连涨N个交易日」'),
+    (re.compile(r'永续(?!合约)'), '会译成永续债 ✓', '写全「永续合约」'),
+    (re.compile(r'盗转'), '会译成「被盗并转卖」✓', '「未经授权转出」'),
+    (re.compile(r'大模型股'), '会译成 large-scale model kits ✓', '「AI模型股」'),
+    (re.compile(r'新云'), '会译成一家叫 New Cloud 的公司', '「AI云服务商」'),
+    (re.compile(r'(?<![A-Za-z])ATM(?![A-Za-z])'), '会译成取款机', '「按市价增发」'),
+    (re.compile(r'[多两三四五]大?所(?!有|以|得|谓|属|在)|韩所'), '会译成零售商或监管机构', '写全「N家交易所」「韩国交易所」'),
+    (re.compile(r'全级回收'), '会译成 its entire class', '「两级火箭都成功回收」'),
+    (re.compile(r'[A-Za-z]{3,}上(?:的)?(?:24小时)?[涨跌]'), '涨跌幅会安到交易所头上', '标的紧跟涨跌幅:「INIT在Bithumb跌13%」'),
+    (re.compile(r'A股收?[涨跌][\d.]+%[，、]?港股收?[涨跌][\d.]+%'), '后半句会译成整个港股大盘涨跌', '「A股涨X%、H股涨Y%」'),
+    (re.compile(r'(?<![A-Za-z])MRNA(?![A-Za-z])'), '会译成 mRNA(信使核糖核酸)', '标题写 Moderna,代码只放关键词'),
+    (re.compile(r'摩丁'), '会译成 Modin', '写代码 MOD'),
+    (re.compile(r'凌晨|(?:今|明|日|周[一二三四五六日])晚(?!间?收)|(?<!\d)\d{1,2}:\d\d(?!\d)'), '没写时区,英文读者会按当地时间理解', '加「北京时间」'),
+)
+
+
+def en_traps(title):
+    out = []
+    for rx, why, fix in EN_TRAPS:
+        m = rx.search(title or '')
+        if m and not (fix == '加「北京时间」' and re.search(r'北京时间|美东|UTC|ET(?![A-Za-z])', title)):
+            out.append(f'「{m.group(0)}」{why.replace(" ✓", "")} → {fix}')
+    return out
+
+
+# 不是代币的「币」:去掉这些再看标题里有没有给代币标上「币」
+_NOT_COIN = re.compile(r'币安|币圈|币股|币种|比特币|狗狗币|莱特币|币安币|提币|上币|卖币|售币|充币|盗币|货币')
+_STOCK_IN_CRYPTO = {'COIN', 'NAVER', 'HOOD', 'MSTR', 'CRCL', 'BMNR', 'GLXY', 'BLSH', 'GEMI'}   # crypto 域标题里常当价格主体的股票
+_LEG = re.compile(r'(?:24小时|24h|短线|盘中|日内|一度|\s)*(?:涨|跌)(?:超|近|约|逾)?\d+(?:\.\d+)?%')
+
+
+def en_coin_word(domain, rc, title, note=''):
+    """12-30 用户「都做」:「事件＋币价」的 crypto 标题,价格主体没写「币」,英文常译成 stock price(MAGMA/ENA/APE/WAVES)。
+    30 天在线题:没写的 16 道译错 3 道,写了的 11 道 0 道;JOE/GALA/ONDO/TAO 补「币」后都译对。
+    纯行情题(只有涨跌+成交额)与市值前 20 主流币一直译得对,不管;价格主体是股票的在备注写「币字已核:<理由>」。"""
+    t = title or ''
+    if (domain or '') != 'crypto' or rc == '纯行情-A定则' or '币字已核' in (note or ''):
+        return None
+    m = _LEG.search(t)
+    if not m or '成交' in t or re.search(r'股|收[涨跌]', t) or '币' in _NOT_COIN.sub('', t):
+        return None
+    toks = [x for x in re.finditer(r'(?<![A-Za-z0-9])[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*(?![A-Za-z0-9])', t[:m.start()])]
+    if not toks:
+        return None
+    near = toks[-1] if toks[-1].end() == len(t[:m.start()].rstrip()) else toks[0]
+    if near is toks[-1] and len(toks) == 1 and near.start() == 0 and '，' not in t:   # 「HOME 24小时涨94%」没有事件
+        return None
+    import weight as _w
+    tk = near.group(0)
+    if tk.upper() in {x.upper() for x in _w.cfg().get('major_coins', [])} | _STOCK_IN_CRYPTO:
+        return None
+    new = t[:near.end()] + '币' + t[near.end():].lstrip(' ')
+    if len(new) > 30:   # 加一个字就超 30 字上限:不拦,只提示(否则两道检查互相顶)
+        print(f'  WARN 英文易译错: {tk} 没标明是代币,英文可能译成 stock price——能腾出一个字就写「{tk}币」')
+        return None
+    return (f'「事件＋币价」标题里 {tk} 没标明是代币,英文常译成 stock price——改成「{new}」(现 {len(new)} 字);'
+            f'主体其实是股票就在 --note 写「币字已核:<理由>」')
 
 
 def en_readback(c, tid, zh, domain=None, wait=int(os.environ.get('TOPIC_EN_WAIT', '16'))):
@@ -974,6 +1056,11 @@ def cmd_create(a, c):
     if _dr:
         block(_dr, 'create', '-', a.rc, check='dup_recent_create')
     lint_and_pct(a.title, a.domain, a.pct, 'create', '-', a.rc, note_of(a))
+    for _x in en_traps(a.title):
+        print(f'  WARN 英文易译错: {_x}')
+    _ec = en_coin_word(a.domain, a.rc, a.title, note_of(a))
+    if _ec:
+        block(_ec, 'create', '-', a.rc, check='en_coin_word')
     if a.domain == 'tradfi':
         _um = uncovered_move(a.title, a.pct, note_of(a))
         if _um:
@@ -1195,6 +1282,11 @@ def cmd_update(a, c, status=None, act='update'):
         # 12-24 Q35:system_edit(系统建 tradfi 窗口内改标题拦)零拦截满 30 天＋影子期 14 天 0 命中,到期按默认删除;
         #   规则文字(gates 闸:系统建过闸「窗口内只撤不改」)不变,--force-system-edit 保留为无效参数免旧命令报错
         lint_and_pct(new_title, t.get('domain', 'crypto'), getattr(a, 'pct', None), act, a.id, a.rc, note_of(a))
+        for _x in en_traps(new_title):
+            print(f'  WARN 英文易译错: {_x}')
+        _ec = en_coin_word(t.get('domain'), a.rc, new_title, note_of(a))
+        if _ec:
+            block(_ec, act, a.id, a.rc, check='en_coin_word')
         _ut = us_ticker_missing(t.get('domain'), new_title, getattr(a, 'keywords', None) or t.get('keywords'), note_of(a))
         if _ut:
             block(_ut, act, a.id, a.rc, check='us_ticker_missing')
@@ -1564,6 +1656,8 @@ def us_ticker_missing(domain, title, kws, note=''):
         return None
     tk = [k for k in ks if re.fullmatch(r'[A-Z]{1,5}', k) and k not in MACRO_ABBR]
     if not tk or re.search(r'(?<![A-Za-z])[A-Z]{1,5}(?![A-Za-z])', t):
+        return None
+    if 'MRNA' in tk and 'Moderna' in t:   # 12-30:代码 MRNA 会被英文译成 mRNA,主体改写公司名
         return None
     return (f'美股主体只写 ticker(Q8):关键词有 {"/".join(tk)},标题里却没有代码——主体改写成 {tk[0]};'
             f'诱因里的第三方用通行中文名或描述。确非美股主体在 --note 写「非美股主体:<理由>」')
