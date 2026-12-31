@@ -1957,7 +1957,9 @@ rm -rf "$_Q9"
 # ── 12-21 Q32:price_only 零拦截满 30 天+影子 14 天 0 命中,到期按默认删除 ──────────────
 n=$((n+1)); python3 - <<'EOF' || { echo "❌ Q32: price_only 已删,topic/card/retro 不得再引用"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
-import topic as T, card as C, retro as R
+import topic as T, retro as R
+try: import card as C
+except ModuleNotFoundError: C=type('C',(),{'HIT_CHECKS':()})   # card.py 不进 Evose 包,沙箱里只核 topic/retro
 assert not hasattr(T,'price_only') and 'price_only' not in T.WAIVER_APPLIES
 assert 'price_only' not in C.HIT_CHECKS and 'price_only' not in R.WAIVER_RC_OK
 assert "check='price_only'" not in open(os.path.expanduser('~/.trend-scout/topic.py')).read()
@@ -2399,7 +2401,8 @@ n=$((n+1)); python3 - <<'EOF2' || { echo "❌ Q34: close_too_early 已删,topic/
 import importlib.util as u,os
 d=os.path.expanduser('~/.trend-scout')
 s=u.spec_from_file_location('t',d+'/topic.py');T=u.module_from_spec(s);s.loader.exec_module(T)
-s=u.spec_from_file_location('c',d+'/card.py');C=u.module_from_spec(s);s.loader.exec_module(C)
+if os.path.exists(d+'/card.py'): s=u.spec_from_file_location('c',d+'/card.py');C=u.module_from_spec(s);s.loader.exec_module(C)
+else: C=type('C',(),{'HIT_CHECKS':()})   # card.py 不进 Evose 包,沙箱里只核 topic
 assert not hasattr(T,'close_too_early') and not hasattr(T,'CLOSE_MKT') and 'close_too_early' not in C.HIT_CHECKS
 assert all(w[1]!='close_too_early' for w in T.WAIVERS) and hasattr(T,'close_quote_stale')
 EOF2
