@@ -117,7 +117,10 @@ def cmd_post(a):
         opt = f"（{v['options'].replace('|', '／')}）" if v['options'] else ''
         lines.append(f"· **{k}** {v['q']}{opt}｜默认：{v['default']}｜截止 {_fmt(v['deadline'])}")
     msg = '\n'.join(lines)
-    if '--dry' in a or os.environ.get('ASK_NO_SEND'):
+    if '--dry' in a:   # retro1231b:预览不记 posted——原来 dry 也记「已发群」,Q39 实际没发出去,到期会没人看过就按默认执行
+        print(msg)
+        return
+    if os.environ.get('ASK_NO_SEND'):
         print(msg)
         ok = True
     else:

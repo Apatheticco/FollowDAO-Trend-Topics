@@ -2292,6 +2292,12 @@ def style_rc(rc, old, new, domain, note):
     回测 actions.tsv:142 次该码里 65 次新标题多出原题没有的数字或价格腿。改样式-命名只给不改事实的措辞/命名调整。"""
     if rc != '改样式-命名' or not new or '仅措辞' in (note or ''):
         return None
+    # retro1231(10000004526 夜盘→盘中记成改样式-命名,复审员挑战成立):时段标签换了=换了价格口径,不是措辞。回测 200 次该码只命中这 1 次
+    sess = lambda s: {'收盘' if x[0] == '收' else x for x in re.findall(r'盘前|盘中|午盘|夜盘|盘后|收涨|收跌|收于', s or '')}
+    so, sn = sess(old), sess(new)
+    if so and sn and not (so <= sn or sn <= so):
+        return (f'时段从「{"/".join(sorted(so))}」换成「{"/".join(sorted(sn))}」是换价格口径,不是措辞调整——改用「改口径-时段」'
+                f'(收盘定稿用「改数字-定稿」);确属纯措辞在 --note 写「仅措辞」放行(retro1231)')
     nums = lambda s: re.findall(r'\d+(?:\.\d+)?', s or '')
     extra = [x for x in nums(new) if x not in nums(old)]
     # 价格腿直接认形态(涨跌%/报X/持平):lint 会把带日期的原题判成预告题而不报缺价格(13384 原题即此),不能借它的告警

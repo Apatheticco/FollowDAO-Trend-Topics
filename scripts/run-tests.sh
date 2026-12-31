@@ -1901,6 +1901,25 @@ assert not topic.style_rc(R,'分析师下调目标价，Cerebras Systems Inc.跌
 assert not topic.style_rc(R,'上调营收指引，Vicor Corporation涨9.9%','Vicor上调营收指引，VICR盘中涨10%','tradfi','仅措辞:四舍五入')
 assert not topic.style_rc('改数字-定稿','PEARL列入Coinbase路线图，正式上市仍待观察','PEARL列入Coinbase上币路线图，现报1.96美元','crypto','')
 EOF
+# ── retro1231b:ask.py post --dry 只预览,不许记 posted(Q39 被 dry 误记已发群) ──────────────
+n=$((n+1)); _A31=$(mktemp)
+ASKS="$_A31" python3 "$D/ask.py" open --q "测试问题" --default "不做" --deadline "2099-01-01 23:00" >/dev/null 2>&1
+_D31=$(ASKS="$_A31" python3 "$D/ask.py" post --dry 2>&1); _P31=$(grep -c $'\tposted' "$_A31")
+ASKS="$_A31" ASK_NO_SEND=1 python3 "$D/ask.py" post >/dev/null 2>&1; _Q31=$(grep -c $'\tposted' "$_A31")
+{ echo "$_D31" | grep -q 测试问题 && [ "$_P31" = 0 ] && [ "$_Q31" = 1 ]; } || { echo "❌ ask.py(retro1231b): --dry 应只预览不记 posted(得 $_P31),真发才记(得 $_Q31)"; fail=$((fail+1)); }
+rm -f "$_A31"
+# ── retro1231:换时段口径误记「改样式-命名」(10000004526 夜盘→盘中) ──────────────
+n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(retro1231): 改样式-命名换了时段标签应拦,同时段/补时段/改口径-时段/仅措辞放行"; fail=$((fail+1)); }
+import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
+import topic
+R='改样式-命名'
+o='美征精炼铜关税15%，纽约铜涨15%，矿企FCX夜盘涨14%'; n='美征15%精炼铜关税，铜矿股盘中普涨，FCX涨14%'
+assert '改口径-时段' in (topic.style_rc(R,o,n,'tradfi','') or '')
+assert not topic.style_rc('改口径-时段',o,n,'tradfi','')
+assert not topic.style_rc(R,o,n,'tradfi','仅措辞:核过同一读数')
+assert not topic.style_rc(R,'美对精炼铜征15%关税，矿企FCX夜盘涨14%','美征精炼铜关税15%，铜矿商FCX夜盘涨14%','tradfi','')   # 时段没换
+assert not topic.style_rc(R,'Cerebras跌5.1%','CBRS收跌5.1%','tradfi','')   # 原题没写时段,补上不拦
+EOF
 # ── retro1215:盘中题收盘定稿误记「纠错-自纠」(10000004364 MAQ 盘中+24%→收涨40%) ──────────────
 n=$((n+1)); python3 - <<'EOF' || { echo "❌ topic.py(retro1215): 盘中→收盘定稿记纠错-自纠应拦,改数字-定稿/备注说明当时错放行"; fail=$((fail+1)); }
 import os,sys; sys.path.insert(0,os.path.expanduser('~/.trend-scout')); sys.stdout=open(os.devnull,'w')
