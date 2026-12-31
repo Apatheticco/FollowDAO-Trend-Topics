@@ -78,7 +78,7 @@ def shadowed():
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
 WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), 
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
-           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('用户点名建', 'pure_single_ban'), ('币字已核', 'en_coin_word'))
+           ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('建题时间已核', 'note_age'), ('用户点名建', 'pure_single_ban'), ('币字已核', 'en_coin_word'))
 
 
 WAIVER_APPLIES = {   # retro1121:豁免只在该检查真会触发时计数——succession_price_leg 7 次「豁免」全是预告题建题/状态修正,检查本身从未触发
@@ -1052,6 +1052,7 @@ def cmd_create(a, c):
     _pk = pure_kw_ticker_only(a.domain, a.rc, kw, note_of(a))
     if _pk:
         block(_pk, 'create', '-', a.rc, check='pure_kw_ticker_only')
+    note_age_check(a, 'create', '-')
     _dr = dup_recent_create(a.title, note_of(a))
     if _dr:
         block(_dr, 'create', '-', a.rc, check='dup_recent_create')
@@ -1309,6 +1310,7 @@ def cmd_update(a, c, status=None, act='update'):
         _sr = style_rc(a.rc, t.get('title'), new_title, t.get('domain'), note_of(a))
         if _sr:
             block(_sr, act, a.id, a.rc, check='style_rc')
+        note_age_check(a, act, a.id)
         _st = settle_rc(a.rc, t.get('title'), new_title, note_of(a))
         if _st:
             block(_st, act, a.id, a.rc, check='settle_rc')
@@ -2314,9 +2316,25 @@ def settle_rc(rc, old, new, note):
     return None
 
 
+def note_age_check(a, act, tid):
+    """retro1230:备注里引用他题的建题时间按本地 b0-latest.json 核(create/update/cull 共用,不另发请求)。"""
+    import lint as _l
+    def _created(i):
+        try:
+            d = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'b0-latest.json')))
+            rows = d if isinstance(d, list) else next(v for v in d.values() if isinstance(v, list))
+            return next((r.get('created_at') for r in rows if str(r.get('id')) == str(i)), None)
+        except Exception:
+            return None
+    r = _l.note_age(note_of(a), _created)
+    if r:
+        block(r, act, tid, a.rc, check='note_age')
+
+
 def cmd_cull(a, c):
     t = _current(c, a)
     cards('cull', t.get('title'), t.get('domain'), closed_ms=t.get('closed_ts'), ref=a.id)
+    note_age_check(a, 'cull', a.id)
     import lint as _lpy
     _py = _lpy.pool_younger(note_of(a), t.get('created_at'))   # retro1227 15012
     if _py:

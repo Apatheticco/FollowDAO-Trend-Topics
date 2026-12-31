@@ -663,6 +663,35 @@ if __name__=='__main__':
         print(audit(a[1], since))
 
 
+def note_age(note, created_of, now_ms=None):
+    """retro1230:备注引用别的题的建题时间/「已超8h」写错——12-30 一天两次(10000004520 备注把 4510 的 07:11 写成 09:38;
+    15082 备注写「15071已超8h」实为 7 小时 57 分)。去重闸按 8h 分 update/新建,这句写错就是判据写错,写前按看板 created_at 核。
+    created_of(id) → '2026-12-30 15:23:11' 或 None(查不到放行)。确已另核的备注写「建题时间已核:<依据>」放行。"""
+    import re as _re, time as _time
+    n = note or ''
+    if '建题时间已核' in n:
+        return None
+    _id = r'(?<!\d)(1\d{10}|1\d{4})(?!\d)'
+    now = now_ms if now_ms is not None else _time.time() * 1000
+    for m in _re.finditer(_id + r'\s*[（(]\s*(?:北京)?\s*(?:(\d\d-\d\d)\s+)?(\d\d):(\d\d)\s*建', n):
+        ca = str(created_of(m.group(1)) or '')
+        if len(ca) < 16:
+            continue
+        diff = abs(int(ca[11:13]) * 60 + int(ca[14:16]) - int(m.group(3)) * 60 - int(m.group(4)))
+        if min(diff, 1440 - diff) > 3 or (m.group(2) and m.group(2) != ca[5:10]):
+            return f'备注写 {m.group(1)}「{m.group(3)}:{m.group(4)}建」,看板建题时间是 {ca[5:16]}——照看板改备注,并重算是否超 8h(retro1230)'
+    for m in _re.finditer(_id + r'[^\d,，。;；|｜未没不]{0,12}已?超过?\s*8\s*(?:h|小时)', n):
+        try:
+            ts = _time.mktime(_time.strptime(str(created_of(m.group(1)))[:19], '%Y-%m-%d %H:%M:%S')) * 1000
+        except Exception:
+            continue
+        age = (now - ts) / 3.6e6
+        if age < 8:
+            return (f'备注写 {m.group(1)} 已超 8h,实际只有 {int(age)} 小时 {int(age * 60 % 60)} 分——按闸:去重 ≤8h 重判是 update 承接还是另建;'
+                    '两题主体不同仍要另建的,把这句改成实际时长(retro1230)')
+    return None
+
+
 def pool_younger(note, created_at, now_ms=None):
     """retro1227(15012 量子猫):撤题备注引用「池龄<3h」的链上池子读数,可题目 12:01 就建了、那个池子 13:40 才建——
     比题还新的池子不可能是题里说的那个币(同名仿盘/别的链),四查读数取错了合约。复审员挑出后修过两次(规则文字/用例)仍重犯,换到工具层拦。

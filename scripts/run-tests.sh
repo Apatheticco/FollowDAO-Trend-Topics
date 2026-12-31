@@ -3915,6 +3915,18 @@ print(w('币安上线PREDICT现货','Binance will list PREDIT spot trading'),w('
 print(t.us_ticker_missing('tradfi','Moderna疫苗案胜诉，收涨6.9%','MRNA,Moderna') is None,t.us_ticker_missing('tradfi','德康医疗收跌16%','DXCM') is None)" 2>&1)
 n=$((n+1)); [ "$_e30" = $'1 1 1 | 0 0 0 0 0 0 0 0 0\n1 1 1 2 1 1 | 0 0 0 0\n1 1 1 | 0 0 0\nTrue False' ] || { echo "❌ entitle1230[英文标题易译错]: 得 $_e30"; fail=$((fail+1)); }
 
+# retro1230(12-30 每晚复盘):备注引用他题的建题时间写错、或没到 8h 却写「已超8h」要拦;写对、否定写法、查不到、已核放行
+_n30=$(cd "$D" && python3 -W ignore -c "
+import lint,time,importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+C={'10000004510':'2026-12-30 07:11:40','15071':'2026-12-30 15:23:11'}
+now=time.mktime(time.strptime('2026-12-30 23:19:54','%Y-%m-%d %H:%M:%S'))*1000
+f=lambda n,at=now:int(bool(lint.note_age(n,C.get,at)))
+print(f('同因的10000004510(北京09:38建,写12-29收盘)已超8h'),f('去重:ZEC单币题15071已超8h,本题主体是板块'),f('10000004510(12-29 07:11建)'),'|',
+      f('同因的10000004510(北京07:11建)'),f('10000004510已超8h'),f('15071未超8h,走update'),f('99999(09:38建)已超8h'),f('15071已超8h 建题时间已核:按最后活动时间'),f('15071已超8h',now+3.6e6),'|',
+      ('建题时间已核','note_age') in t.WAIVERS)" 2>&1)
+n=$((n+1)); [ "$_n30" = '1 1 1 | 0 0 0 0 0 0 | True' ] || { echo "❌ retro1230[备注引用建题时间]: 得 $_n30"; fail=$((fail+1)); }
+
 [ "$fail" -eq 0 ] && {
 
 if [ "$skip" -gt 0 ]; then
