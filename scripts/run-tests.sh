@@ -3949,6 +3949,53 @@ print(f('同因的10000004510(北京09:38建,写12-29收盘)已超8h'),f('去重
       ('建题时间已核','note_age') in t.WAIVERS)" 2>&1)
 n=$((n+1)); [ "$_n30" = '1 1 1 | 0 0 0 0 0 0 | True' ] || { echo "❌ retro1230[备注引用建题时间]: 得 $_n30"; fail=$((fail+1)); }
 
+# retro0101(01-01 每晚复盘):备注里更正时刻笔误(「应为12-31 21:47,误写成19:47」)归「数字」,不因「撤题备注」「应为」归成撤因码重犯;真撤因码贴错照旧
+n=$((n+1)); python3 - <<'EOF2' || { echo "❌ retro0101[时刻笔误归类]: 更正时刻应归数字,撤因码贴错照旧归撤因码"; fail=$((fail+1)); }
+import sys, os; sys.path.insert(0, os.path.expanduser('~/.trend-scout')); import retro as r
+assert r._sub('更正:撤题备注里PANews首报时间应为12-31 21:47(北京),误写成19:47;判断不变')=='数字'
+assert r._sub('成交额误写成1.2亿')=='数字'
+assert r._sub('rc 应为缺价格腿')=='撤因码' and r._sub('撤因贴错,应记 重复-同标的')=='撤因码' and r._sub('rc 应为归因-伪诱因;23:00 轮已改')=='撤因码'
+EOF2
+
+# w53(01-02 周报 W53,用户「1、2、3、4按你的建议改」)
+# ① 关系已失效:在期题超 8h 只许改掉不成立的关口/关系;没写依据/换成别的事/已过期/关系词没去掉/依据无数字都仍拦
+_w53=$(cd "$D" && python3 -W ignore -c "
+import importlib.util as u
+s=u.spec_from_file_location('t','topic.py');t=u.module_from_spec(s);s.loader.exec_module(t)
+o={'id':15096,'created_at':'2026-12-31 09:50:00','closed_ts':1798768207000,'title':'美机构促换掉比特币等在用的旧密码算法，BTC仍站上5万美元'}
+g='美机构促换掉比特币等在用的旧密码算法，BTC回落至4.9万美元'; k='关系已失效:币安现价4.93万'; now=1798758600000
+f=lambda nt,n,w=now,x=o:int(t.out_of_scope(x,'承接更新',n,w,nt) is None)
+print(f(g,k),f(g,'现价4.93万'),f('特朗普宣布停火，BTC涨5%',k),f(g,k,1798768207001),f('美机构促换掉比特币等在用的旧密码算法，BTC仍站上5.1万美元',k),f(g,'关系已失效:已经跌下来了'),f('特朗普证实空袭伊朗，BTC跌3%',k,now,dict(o,title='特朗普证实空袭伊朗，BTC一度失守4.7万美元')))" 2>&1)
+n=$((n+1)); [ "$_w53" = '1 0 0 0 0 0 0' ] || { echo "❌ w53①[关系已失效放行]: 得 $_w53"; fail=$((fail+1)); }
+# ② 周一通道只在北京时间周一进清单;板块矩阵按需、Wave5上币已并入新闻面
+_wd=$(mktemp -d)
+_w5(){ rm -f "$_wd/c.tsv"; CHECKLIST="$_wd/c.tsv" CHECKLOG="$_wd/cl.tsv" CHECKLIST_NOW_MS=$1 "$D/checklist.sh" start 首扫 >/dev/null 2>&1; grep -cE '周一' "$_wd/c.tsv" 2>/dev/null; grep -cE '板块矩阵|Wave5上币' "$_wd/c.tsv" 2>/dev/null; }
+n=$((n+1)); _w5r="$(_w5 1798854000000 | tr '\n' ' ')$(_w5 1799026800000 | tr '\n' ' ')"
+[ "$_w5r" = '0 0 2 0 ' ] || { echo "❌ w53②[周一通道]: 应 非周一 0 0、周一 2 0,得 $_w5r"; fail=$((fail+1)); }
+# ③ 复审员只是提示的转记留档;真挑战照记
+n=$((n+1)); : > "$_wd/a.tsv"; : > "$_wd/sn.tsv"
+_wl(){ ACTIONS="$_wd/a.tsv" SNAPSHOTS="$_wd/sn.tsv" REJ="$_wd/r.tsv" "$D/log-action.sh" note "$1" 复审员挑战 "$2" >/dev/null 2>&1; }
+_wl 15043 '不成立(提示项):复审员判处置OK,另提 FRAX 现读 24h -15%'; _wl 10000004493 '不成立:复审员6条全判处置OK;附带提示收盘后再看'; _wl 15023 '成立:撤因码偏,撤结论不变;应记 灌水-产品公告'
+[ "$(cut -f4 "$_wd/a.tsv" | tr '\n' ' ')" = '留档 留档 复审员挑战 ' ] || { echo "❌ w53③[复审提示转留档]: 得 $(cut -f4 "$_wd/a.tsv" | tr '\n' ' ')"; fail=$((fail+1)); }
+# ④ 周报口径:点名按备注数、另列系统建被隐藏、提示不算挑战、②c 换价不算返工
+_wn=$(python3 -c 'import time;print(int(time.time()*1000))')
+python3 - "$_wd" "$_wn" <<'EOF2'
+import sys
+d,n=sys.argv[1],int(sys.argv[2])
+R=[(n-9000000,'create','91','有诱因-多源','x','-→甲'),(n-8000000,'update','91','改口径-时段','闸:建题核实②c 开盘后第一轮','甲→乙'),
+ (n-7900000,'update','91','改样式-命名','用户 01-02 会话内要求改题:措辞','乙→丙'),(n-7800000,'cull','93','缺诱因-未达线','自行破例,没有用户点名','-'),
+ (n-7000000,'update','92','状态修正','推上线','-'),(n-6000000,'note','91','复审员挑战','不成立(提示项):复审员判处置OK','-'),
+ (n-5000000,'note','93','复审员挑战','成立:撤因码偏,撤结论不变','-')]
+open(d+'/m.tsv','w').write(''.join('\t'.join(map(str,r))+'\n' for r in R))
+open(d+'/s.tsv','w').write(f'{n-1000}\t91\ttradfi\t0\tk\n{n-1000}\t92\tcrypto\t3\tk\n')
+EOF2
+_wm=$(METRICS_NO_TESTS=1 ACTIONS="$_wd/m.tsv" SNAPSHOTS="$_wd/s.tsv" python3 "$D/metrics.py" 7 2>/dev/null)
+for _k in '① 用户点名：1 次' '推上线：1 道，后来被别人隐藏 1 道（92）' '复审员挑战 1 次，成立 1 次' '另有提示 1 条不计' '成立里 1 次只是归因码记错' '返工率：0/1'; do
+  printf '%s' "$_wm" | grep -qF "$_k" || { echo "❌ w53④[周报口径]: 缺「$_k」"; fail=$((fail+1)); }; done
+n=$((n+1)); rm -rf "$_wd"
+# ⑤ 用户亲定的两项检查须在亲定名单里(否则 30 天零拦截会被自动降成只提示)
+n=$((n+1)); { grep -q '^lint:相对日期词' "$D/user-pinned-checks.tsv" && grep -q '^head_speaker_cull' "$D/user-pinned-checks.tsv"; } || { echo "❌ w53⑤[亲定名单]: 缺 相对日期词/head_speaker_cull"; fail=$((fail+1)); }
+
 [ "$fail" -eq 0 ] && {
 
 if [ "$skip" -gt 0 ]; then

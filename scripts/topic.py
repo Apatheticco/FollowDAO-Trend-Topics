@@ -76,7 +76,7 @@ def shadowed():
 
 
 # 备注里的豁免词 → 它放行的检查(写入成功才记「豁免」;豁免词出现但检查本不会拦的也会计入,只作信号)
-WAIVERS = (('射程外仍改', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), 
+WAIVERS = (('射程外仍改', 'out_of_scope'), ('关系已失效', 'out_of_scope'), ('豁免价格腿', 'succession_price_leg'), 
            ('非当日收盘', 'close_quote_stale'), ('低于5%仍建', 'tradfi_floor'), ('豁免成交额', 'lowvol'),
            ('仅措辞', 'style_rc'), ('盘中数字当时错', 'settle_rc'), ('他币关键词仍用', 'token_word_clash'), ('同名代币已核', 'spot_clash'), ('未拉B0仍建', 'b0_stale'), ('撞名已核', 'ds_clash'), ('关键词已核', 'pure_kw_ticker_only'), ('同句:', 'pair_causal'), ('豁免盘前分母', 'premarket_denom'), ('按现标题判', 'cull_title_drift'), ('诱因已查', 'megacap_cull'), ('非美股主体', 'us_ticker_missing'), ('预期已核', 'macro_expect'), ('反应已核', 'macro_reaction'), ('成分已核', 'etf_member'), ('新进展:', 'old_factor_sector'), ('新高已核', 'pure_single_extreme'), ('新低已核', 'pure_single_extreme'), ('反向已核', 'hack_up_pair'), ('因果已核', 'hack_weak_down'), ('非头部观点', 'head_speaker_cull'), ('池子晚于建题已核', 'pool_younger'), ('建题时间已核', 'note_age'), ('用户点名建', 'pure_single_ban'), ('币字已核', 'en_coin_word'))
 
@@ -1228,6 +1228,29 @@ OVN_START = 5   # 隔夜补射程窗口起点(时,本地);lint.py 同名常量�
 SCOPE_OK_RC = {'改数字-定稿', '纠错-自纠', 'tag修正', '改样式-命名', '状态修正'}
 
 
+# 01-02 周报 W53(用户「按你的建议改」):15096「BTC仍站上5万美元」次日 BTC 约 4.93 万,标题已不成立却因超 8h 改不了,挂到到期。
+#   在期题标题里的关口/关系(站上、连涨、新高…)已不成立的,备注写「关系已失效:<现价或依据,带数字>」放行——
+#   只许改掉那个关系词:旧题须有关系词且新标题去掉它,整句相似度 ≥0.5(换成另一件事仍拦);过期题不放行。
+REL_WORD = re.compile(r'站上|站稳|守住|守在|重返|重回|收复|突破|跌破|失守|连涨|连跌|连阳|连阴|新高|新低|最高|最低|最长|最大|首次|以来')
+
+
+def rel_expired(t, new_title, note, now_ms=None):
+    m = re.search(r'关系已失效[:：]\s*([^;；｜|]{4,})', note or '')
+    if not m or not re.search(r'\d', m.group(1)) or not new_title:
+        return False
+    try:
+        if int(t.get('closed_ts') or 0) <= (now_ms or _now()):
+            return False
+    except (TypeError, ValueError):
+        return False
+    old = t.get('title') or ''
+    words = set(REL_WORD.findall(re.sub(r'一度[^，,、]*', '', old)))   # 「一度失守」说的是当时,不会失效
+    if not words or not any(w not in new_title for w in words):
+        return False
+    import difflib
+    return difflib.SequenceMatcher(None, old, new_title).ratio() >= 0.5
+
+
 def out_of_scope(t, rc, note, now_ms=None, new_title=None):
     """10-31 复审(13691/13690):建题已 >8h 的题用「承接更新」整句改写成新事件——绕开了射程闸(>8h 不管)
     与过期题表(数字不改),新事实被塞进旧题。改标题只放行定稿/纠错/命名/tag;预告题的承接(结果晚于 8h 出)放行;
@@ -1240,6 +1263,8 @@ def out_of_scope(t, rc, note, now_ms=None, new_title=None):
         return None
     age = ((now_ms or _now()) - ts) / 3.6e6
     if age <= 8:
+        return None
+    if rel_expired(t, new_title, note, now_ms):
         return None
     # 11-09 复盘(10000003668):gates 闸:时段 ②c 美股开盘后把盘前/夜盘口径换成盘中/收盘口径=同一事件同一交易日换时段,
     #   不是改写成新事件;此前被本闸拦、只能手写「射程外仍改」放行。限 24h 内、旧标题带盘前/夜盘/期货、新标题换成盘中/收盘
@@ -1257,7 +1282,7 @@ def out_of_scope(t, rc, note, now_ms=None, new_title=None):
         if any(str(rid) == str(t.get('id')) and r[3] == '预告题' for _, rid, r in ledger.created()):
             return None
     return (f'{t.get("id")} 建于 {age:.0f}h 前,已出 8h 射程:用「{rc}」改标题=把旧题改写成新事件(10-31 13691)——'
-            f'新事实另建新题(承接兑现),旧题按过期题表处置;确属例外在 --note 写「射程外仍改:<理由>」')
+            f'新事实另建新题(承接兑现),旧题按过期题表处置;标题里的关口/关系已不成立、题还没到期的,备注写「关系已失效:<现价或依据>」;确属例外写「射程外仍改:<理由>」')
 
 
 def cmd_update(a, c, status=None, act='update'):

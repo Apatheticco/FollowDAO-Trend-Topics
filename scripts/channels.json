@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "version": "v3.7.79",
+  "version": "v3.7.80",
   "purpose": "通道清单单一事实源——checklist.sh start 从此生成模板;改通道只改本文件,禁止在 SKILL/脚本里另立清单",
   "modes": [
    "刷新",
@@ -8,7 +8,7 @@
    "轻扫"
   ],
   "note": "mode=both 两种模式都跑;mode=首扫 仅首扫。key 必须与历史 checklists.log.tsv 行名兼容(mark 用子串匹配)；v2.9.81 加 B0机审(机械闸产物,verify 强制)；v3.3.0 okx 三通道由 MCP 改为 okx.py 直连(用户 09-08 裁定去掉 OKX MCP)；v3.7.46 加轻扫:checklist.sh start 轻扫 只取 light=true 的通道(与 mode 字段无关)",
-  "changed": "v3.7.59(12-19 周报 W51 同步包) 摘要影子对照退役(digest.py check 停跑、digest.py all 保留供新闻窗口)、B0console 降为 b0-fetch 失败兜底、长桥块空=失败、news美股兜底补金十 fallback、满 30 天病例沉 LESSONS「gates 12-19 沉降」;v3.7.60(12-19) 通道不变,topic.py 加 old_factor_sector(旧因子+随板块不得写成单名原因);v3.7.64(12-22 用户定「低产出通道可以砍掉」) 退役三条:Wave5鲸鱼、okx-OI、国债DGS——11-24 起 490 次建/改没有一次由它们发现(两次引用 OI 只作旁证,四道收益率题取的是 Yahoo ^TNX/金十);经济日历(出 5 道预告题)、推特双栈(约 20 道题的诱因源)保留;要用时按需跑 okx.py oi / yahoo ^TNX;v3.7.69(12-26 周报 W52) B0console 并进 B0机审 fallback、「摘要影子对照」改名「新闻摘要」、板块矩阵改按需、夜盘个股无原因不建;更早的逐版记录 → LESSONS「gates 12-26 沉降」;v3.7.73(12-28 用户) 加「亚洲开盘板块(周一)」,夜盘取数写死字段名 overnight、周一扩到 9 组板块"
+  "changed": "v3.7.80(01-02 周报 W53):Wave5上币并入 news事件面;板块矩阵改按需、不进清单;两个周一通道非周一不进清单;新闻窗口与 digest.py 同口径;v3.7.59(12-19 周报 W51 同步包) 摘要影子对照退役(digest.py check 停跑、digest.py all 保留供新闻窗口)、B0console 降为 b0-fetch 失败兜底、长桥块空=失败、news美股兜底补金十 fallback、满 30 天病例沉 LESSONS「gates 12-19 沉降」;v3.7.60(12-19) 通道不变,topic.py 加 old_factor_sector(旧因子+随板块不得写成单名原因);v3.7.64(12-22 用户定「低产出通道可以砍掉」) 退役三条:Wave5鲸鱼、okx-OI、国债DGS——11-24 起 490 次建/改没有一次由它们发现(两次引用 OI 只作旁证,四道收益率题取的是 Yahoo ^TNX/金十);经济日历(出 5 道预告题)、推特双栈(约 20 道题的诱因源)保留;要用时按需跑 okx.py oi / yahoo ^TNX;v3.7.69(12-26 周报 W52) B0console 并进 B0机审 fallback、「摘要影子对照」改名「新闻摘要」、板块矩阵改按需、夜盘个股无原因不建;更早的逐版记录 → LESSONS「gates 12-26 沉降」;v3.7.73(12-28 用户) 加「亚洲开盘板块(周一)」,夜盘取数写死字段名 overnight、周一扩到 9 组板块"
  },
  "channels": [
   {
@@ -23,7 +23,7 @@
    "key": "热点扫描",
    "mode": "both",
    "call": "~/.trend-scout/hot-scan.py all（v3.3.3 四层前置信号:L1 GeckoTerminal 速通新池/放量 · L2 news-fetch.py SSE直连followin落dump→hot-names.py 新名字跨语种共现 · L3 Binance |费率|≥1%/永续上新 · 全免鉴权不走会话MCP）",
-   "guard": "填法=脚本末行 HOTSCAN: 候选=N 新名字=N 观察=N 上新=N 半盲=N;候选≥1 即切热点模式(gate.sh 大热点):用脚本给的合约地址画实体图,再决定建改撤;半盲≥1 不得说「无异动/无新名字」(09-08 4Stock 三层独立亮灯实录见 LESSONS「gates 10-24 沉降」⑧)",
+   "guard": "填法=脚本末行 HOTSCAN: 候选=N 新名字=N 观察=N 上新=N 半盲=N;候选里有派生标的(代币＋代币/代币＋正股)或多源同一事件才切热点模式(gate.sh 大热点),单币资金费率极端、通用词只留档(01-02 周报 W53):用脚本给的合约地址画实体图,再决定建改撤;半盲≥1 不得说「无异动/无新名字」(09-08 4Stock 三层独立亮灯实录见 LESSONS「gates 10-24 沉降」⑧)",
    "light": true
   },
   {
@@ -53,7 +53,7 @@
   {
    "key": "news事件面",
    "mode": "both",
-   "call": "news crypto media 4h(刷新)/1d(首扫) + listing/解锁/SEC/漏洞 query",
+   "call": "news crypto media 1d(首扫)/刷新与轻扫=距上一轮收尾、夹 4–12h(digest.py window_hours 同口径) + listing/launch(主流所上新,首扫 1d)/解锁/SEC/漏洞 query",
    "light": true
   },
   {
@@ -100,9 +100,9 @@
   {
    "key": "TG探针或兜底",
    "mode": "both",
-   "call": "从本轮 news 全源调用(不传 sources)的返回里抽 TG 条目——social[] 中 source_name 带 @telegram 或 provenance=tg_kol_feeds 的条目;sources=[telegram] 单拉只作可选试探",
-   "fallback": "全源 news 本轮 TG 条目为 0 → 记 ⚠️ 半盲,exploit 面由 news 全源 media 覆盖",
-   "guard": "11-07 用户定(Q14=A):通道改为从全源 news 抽 TG(由来→LESSONS「gates 12-12 沉降」)。填法=「✅(N:全源 news 里 TG 条目 N 条,频道名…)」;N=0 只能记 ⚠️,不得 ✅"
+   "call": "从本轮 news 全源调用(不传 sources)的返回里抽 TG 条目——social[] 中 source_name 带 @telegram 或 provenance=tg_kol_feeds 的条目;digest/news-fetch 每轮另单拉 telegram,拿到的条数同样算 TG 条目",
+   "fallback": "全源与单拉本轮 TG 条目都为 0 → 记 ⚠️ 半盲,exploit 面由 news 全源 media 覆盖",
+   "guard": "11-07 用户定(Q14=A):通道改为从全源 news 抽 TG(由来→LESSONS「gates 12-12 沉降」)。填法=「✅(N:全源 news 里 TG 条目 N 条,频道名…)」;全源与单拉都为 0 才记 ⚠️,不得 ✅"
   },
   {
    "key": "event-watch待办",
@@ -156,20 +156,15 @@
    "guard": "条件触发三选一:美股非regular时段/followin no_match/需OI成交额;universe名带xyz:前缀"
   },
   {
-   "key": "Wave5上币",
-   "mode": "首扫",
-   "call": "news listing/launch query 1d"
-  },
-  {
    "key": "板块矩阵6批",
-   "mode": "首扫",
+   "mode": "按需",
    "call": "长桥 quote 为主(gates 闸:时段 铁律⓪,一次可传全部 29 只);降级=followin metrics tradfi categories=[market] query='quote' 6批固定分法(v2.9.82,别现场拼):B1[NVDA,AMD,AVGO,TSM,TSLA] B2[MSFT,GOOGL,META,AAPL,AMZN] B3[MU,SNDK,WDC,STX,MRVL] B4[LITE,AAOI,GLW,COHR,LRCX] B5[CRCL,COIN,MSTR,HOOD,PLTR] B6[ASML,AMAT,KLAC,SPCX](降级通道 ASML被服务端扩成ASML+ASML.AS占2槽,B6只装4个;RKLB降按需)",
-   "guard": "12-26 周报 W52:首扫 09:40=美东 20:40,必然收盘后,个股过线由「漏建对账」coverage.py 覆盖,本行按需手拉、不拉填「✅(0:盘后,由漏建对账覆盖)」;call 里的代码清单 coverage.py 要读,别删｜美股时段闸:休市/盘前=上收盘陈旧｜query 写 quote,写 'daily close change' 会触发基本面兜底返无用警告"
+   "guard": "12-26 周报 W52:首扫 09:40=美东 20:40,必然收盘后,个股过线由「漏建对账」coverage.py 覆盖,本行按需手拉,01-02 起不进清单;call 里的代码清单 coverage.py 要读,别删｜美股时段闸:休市/盘前=上收盘陈旧｜query 写 quote,写 'daily close change' 会触发基本面兜底返无用警告"
   },
   {
    "key": "econ日历",
    "mode": "首扫",
-   "call": "metrics macro-calendar date_from=今天 date_to=+5d(quirk⑫前瞻)"
+   "call": "metrics macro-calendar date_from=今天 date_to=+5d sort_by=\"hot\"(高影响排前;quirk⑫前瞻)"
   },
   {
    "key": "美股期货+夜盘",
@@ -182,14 +177,14 @@
    "key": "亚洲开盘板块(周一)",
    "mode": "首扫",
    "call": "周一首扫跑两次:扫描时一次、漏建对账之前再一次(快讯入库晚约 11–25 分钟,第二次才看得到 09:35 后的)。① python3 ~/.trend-scout/asia-open.py(读本机金十快讯,列 A股/港股板块异动);② 长桥 top_movers markets=[\"HK\",\"CN\"] limit=50(港股异动个股,自己按板块归);③ 长桥 news_search「A股三大股指早盘 概念走强」「港股 早盘 板块 领跌」(盘面稿,常写成分与原因)。候选用长桥 quote 拉成分现价再判",
-   "guard": "12-28 用户「周一上午这一轮专门优化一下」:周一必跑,非周一填「✅(0:非周一)」。①②③只给候选,快讯里的涨幅不进标题。建题线:同板块 ≥4 只同向(长桥现价)且其中 ≥2 只 ≥5%;有一线源写明原因的写进标题,不受 5% 限制但仍要 ≥4 只同向;没有原因就只写涨跌、不写因果。每轮最多建 2 道,优先科技/资源/大政策影响的板块,不为凑数建;同事件只建一道。标题写「盘中」,topic.py 自动挂收盘定稿;A股/港股休市日填「✅(0:休市)」。填法「✅(N:候选 N 条,建 x/弃 y,弃的写板块名)」;asia-open.py 退出码 2(断流)且 ②③ 也取不到才记 ⚠️",
+   "guard": "12-28 用户「周一上午这一轮专门优化一下」:周一必跑,非周一不进清单(checklist.sh 按北京时间生成)。①②③只给候选,快讯里的涨幅不进标题。建题线:同板块 ≥4 只同向(长桥现价)且其中 ≥2 只 ≥5%;有一线源写明原因的写进标题,不受 5% 限制但仍要 ≥4 只同向;没有原因就只写涨跌、不写因果。每轮最多建 2 道,优先科技/资源/大政策影响的板块,不为凑数建;同事件只建一道。标题写「盘中」,topic.py 自动挂收盘定稿;A股/港股休市日填「✅(0:休市)」。填法「✅(N:候选 N 条,建 x/弃 y,弃的写板块名)」;asia-open.py 退出码 2(断流)且 ②③ 也取不到才记 ⚠️",
    "fallback": "asia-open.py 断流→金十 MCP list_flash 直接翻 09:15 之后的;长桥断连→Yahoo 逐只核成分"
   },
   {
    "key": "本周前瞻(周一)",
    "mode": "首扫",
    "call": "周一首扫:followin metrics 经济日历(本周)+财报日历(关注名单)+event.sh upcoming+news『week ahead/下周必关注』,按 gate.sh 预告题 准入三档建本周前瞻预告题,同轮 event.sh add 挂承接行",
-   "guard": "11-09 用户定(周一上午榜单题少,选 A):周一必跑,非周一填「✅(0:非周一)」;只建过准入三档(时点到日/多源/影响面够大)的,不为凑数降闸;单源日期(如 KOL 说的 MSCI 11号)不建,入册待核。填法「✅(N:建x条/弃y条)」"
+   "guard": "11-09 用户定(周一上午榜单题少,选 A):周一必跑,非周一不进清单(checklist.sh 按北京时间生成);只建过准入三档(时点到日/多源/影响面够大)的,不为凑数降闸;单源日期(如 KOL 说的 MSCI 11号)不建,入册待核。填法「✅(N:建x条/弃y条)」"
   }
  ]
 }

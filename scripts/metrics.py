@@ -6,6 +6,8 @@
 import os, sys, re, datetime, collections
 D=os.path.expanduser('~/.trend-scout'); A=os.environ.get('ACTIONS') or os.path.join(D,'actions.tsv'); S=os.environ.get('SNAPSHOTS') or os.path.join(D,'snapshots.tsv')
 sys.path.insert(0, D)
+# 备注里的会话内点名:「用户 12-29 会话内要求改题」「用户12-31会话内点名改」;「没有用户点名」不算
+USER_ASK=re.compile(r'(?<!没有)(?<!没)(?<!无)用户[^;；。|｜]{0,14}?(?:点名|要求|同意)')
 import ledger   # v3.7.0 建题真实 id 解析单一实现(09-24 起 create 行 id 记成「-」,②⑤分母恒 1)
 G=os.path.expanduser('~/Desktop/FollowDAO-Trend-Topics/skills/create-trending-topic')
 
@@ -42,7 +44,10 @@ def main():
         P('')
     except Exception as _e:
         P(f"## 资格线：⚠️ 计算失败 {type(_e).__name__}: {_e}\n")
-    P(f"## ① 用户点名：{len(call)} 次（参考，不再作资格线——你不审时它天然为 0）")
+    # 01-02 周报 W53:改题不收「用户点名」这个归因码,只数码会把会话内点名的改题算成 0(本周实为 12 次)→ 备注里写明用户点名/要求/同意的写操作一并数
+    _uc=[r for r in acts if r not in call and r[1] in ('create','update','cull','restore','publish') and USER_ASK.search(r[4])]
+    call=sorted(call+_uc,key=lambda r:r[0])
+    P(f"## ① 用户点名：{len(call)} 次（归因码＋备注写明用户点名/要求/同意；参考，不再作资格线——你不审时它天然为 0）")
     bydate=collections.Counter(ts(r[0]).strftime('%m-%d') for r in call)
     P("  按日: "+(', '.join(f"{d}×{n}" for d,n in sorted(bydate.items())) or '无'))
     for r in call: P(f"  - {ts(r[0]):%m-%d} [{r[1]} {r[2]}] {r[4][:70]}")
@@ -59,6 +64,10 @@ def main():
     bounced=[i for i in mine_create if i not in mine_cull and last_status.get(i,('',0))[0]=='3']
     P(f"\n## ② 团队打回率：{len(bounced)}/{len(mine_create)} = {100*len(bounced)/max(1,len(mine_create)):.0f}%（我建、非我撤、终态隐藏）")
     for i in bounced: P(f"  - {i}")
+    # 01-02 周报 W53(用户定):系统建、我们改后推上线的题原来不在任何分母里——单列一行,不并进上面的打回率
+    _pub={str(r[2]) for r in acts if (r[1]=='publish' or (r[1]=='update' and r[3]=='状态修正')) and str(r[2]).isdigit()}-mine_create
+    _hid=sorted(i for i in _pub if i not in mine_cull and last_status.get(i,('',0))[0]=='3')
+    P(f"  系统建、我们改后推上线：{len(_pub)} 道，后来被别人隐藏 {len(_hid)} 道" + (f"（{'、'.join(_hid)}）" if _hid else ''))
 
     # ③ 撤因 TOP
     culls=[r for r in acts if r[1]=='cull']
@@ -81,6 +90,8 @@ def main():
 
     # ④ 复审员挑战
     ch=[r for r in acts if r[3]=='复审员挑战']
+    _tip=[r for r in ch if re.search(r'提示项|复审员([0-9]+条全)?判处置 ?OK|复审员未判处置有误',r[4])]   # 01-02 周报 W53:复审员只是提示、没判有误的不算挑战
+    ch=[r for r in ch if r not in _tip]
     # v3.5.0(09-20 用户点名「都做」) 旧口径只认行首 ^成立:,实测 09-13~09-20 漏掉 2/4——
     #   我把成立案写成了「**复审员挑战成立,我错了…」「**复审员挑战成立,我接受并改判为撤」,
     #   星号与「复审员」三字挡在前面,^ 锚点够不着。与 v2.9.71 北极星漏数(7 vs 真实 48)同病:
@@ -89,7 +100,9 @@ def main():
     POS=re.compile(r'挑战成立|成立[:：]|复审员.{0,6}成立|据此改判|改判为撤|我错了|接受并改判')
     ok=[r for r in ch if POS.search(r[4]) and not NEG.search(r[4])]
     amb=[r for r in ch if not POS.search(r[4]) and not NEG.search(r[4])]
-    P(f"\n## ④ 复审员挑战 {len(ch)} 次，成立 {len(ok)} 次（成立=确实改/撤/订正；v3.5.0 全文匹配，不再只认行首前缀）")
+    P(f"\n## ④ 复审员挑战 {len(ch)} 次，成立 {len(ok)} 次（成立=确实改/撤/订正；v3.5.0 全文匹配，不再只认行首前缀）"+(f"；另有提示 {len(_tip)} 条不计" if _tip else ''))
+    _code=[r for r in ok if re.search(r'撤因码偏|撤结论不变|改题码|仅 ?rc',r[4],re.I)]
+    if _code: P(f"  成立里 {len(_code)} 次只是归因码记错、处置本身没错")
     if amb: P(f"  ⚠️ {len(amb)} 条既无成立也无不成立字样，未计入分子（id: {','.join(str(r[2]) for r in amb[:6])}）——这类是纯轮次小结，不是裁决")
     zero_rounds=None
     P("  " + ('; '.join(f"{str(r[2])}:{r[4][:40]}" for r in ch[:8]) or '无'))
@@ -97,7 +110,8 @@ def main():
     # ⑤ 返工率：我建的题在 8h 内被我 update(非状态修正)
     ct={rid:ts for ts,rid,_ in _cr}
     REWORK_RC={'改归因','改口径-时段','事实错误-数字','事实错误-定义','反转错向','归因-借源造因','归因-伪诱因','归因-反向','tag修正','纠错-自纠'}   # v3.7.0 加 纠错-自纠  # 定稿/命名/承接是正常代谢,不算返工
-    rework={str(r[2]) for r in acts if r[1]=='update' and r[3] in REWORK_RC and str(r[2]) in ct and 0<r[0]-ct[str(r[2])]<=8*3600*1000}
+    rework={str(r[2]) for r in acts if r[1]=='update' and r[3] in REWORK_RC and str(r[2]) in ct and 0<r[0]-ct[str(r[2])]<=8*3600*1000
+            and not (r[3]=='改口径-时段' and re.search(r'②c|开盘后第一轮',r[4]))}   # 01-02 周报 W53:按闸:建题核实②c 开盘后换价是规定动作,不算返工
     P(f"\n## ⑤ 返工率：{len(rework)}/{len(ct)} = {100*len(rework)/max(1,len(ct)):.0f}%（建后 8h 内改归因/改口径/事实错误/反转；定稿与命名不算）")
     for i in sorted(rework): P(f"  - {i}")
 
@@ -157,6 +171,7 @@ def main():
     import subprocess as _sp
     nt, tstat = '?', ''
     try:
+        if os.environ.get('METRICS_NO_TESTS'): raise RuntimeError('回归内调用,不再套跑 run-tests')   # 01-02 w53:run-tests 里有用例跑本脚本,不设这一道会互相套跑
         r = _sp.run([os.path.join(D,'run-tests.sh')], capture_output=True, text=True, timeout=120)
         m = re.search(r'回归 (\d+) 用例', r.stdout)
         if m: nt = m.group(1)

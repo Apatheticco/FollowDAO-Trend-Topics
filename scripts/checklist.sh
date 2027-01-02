@@ -19,9 +19,13 @@ start)
   fi
   { echo "# mode=$MODE ts=$(date +%s)000 src=channels.json"
     python3 - "$CH" "$MODE" <<'PYEOF'
-import json,sys
+import json,sys,os,time
 d=json.load(open(sys.argv[1])); mode=sys.argv[2]
+# 01-02 周报 W53:键名带「(周一)」的通道只在北京时间周一进清单(此前非周一每天填 0);CHECKLIST_NOW_MS 供回归注入
+_now=int(os.environ.get('CHECKLIST_NOW_MS') or time.time()*1000)/1000
+mon=time.gmtime(_now+8*3600).tm_wday==0
 for c in d['channels']:
+    if '(周一)' in c['key'] and not mon: continue
     # v3.7.46(12-03 用户定新排班):轻扫只取 light=true 的通道,与 mode 字段无关
     if (c.get('light') if mode=='轻扫' else (c['mode']=='both' or c['mode']==mode)):
         print(c['key']+'\tTODO')
@@ -36,7 +40,7 @@ import json,sys
 d=json.load(open(sys.argv[1]))
 print("channels.json %s | 共%d通道" % (d['_meta']['version'], len(d['channels'])))
 for c in d['channels']:
-    tag='[首扫]' if c['mode']=='首扫' else '[both]'
+    tag='[%s]' % c['mode']
     if c.get('light'): tag+='[轻扫]'
     print("  %s %s: %s" % (tag, c['key'], c['call']))
     if c.get('guard'): print("         ⚠️ "+c['guard'])

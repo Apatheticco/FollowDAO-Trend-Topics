@@ -43,7 +43,7 @@
 | 美股期货 | Yahoo `ES=F/NQ=F/YM=F`（channels.json「美股期货+夜盘」；IDX 线同现货） | HL `xyz:XYZ100`／OKX `QQQ-USDT-SWAP`（标 ⚠️）；**换月周（季月 3/6/9/12 月交割前约一周）以现货指数核**；`coverage.py` 已改用同一合约的前收（v3.7.66） |
 | 诱因核对源 | 金十 `search_flash`（美股/宏观；news 美股兜底 degraded 时同用）、长桥 `news_search` | WebSearch |
 
-- **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11/^TWII` 现价与涨跌幅都跑 `~/.trend-scout/pct.py yahoo '<代码>'`（一次一个；不抄报价工具的 `previous_close`／`change_pct`，v3.7.65）；**Yahoo 只兜现价**；前收只由脚本取（tradfi `--pct 标签=yahoo:代码`、币 `标签=bn:SYM`），外汇按上表「汇率」行——口径单点＝`gate.sh 数字`「涨跌幅只由脚本算」。（亚洲存储行与日元通道不跑；由来→LESSONS「gates 12-06 沉降」）
+- **按需取数**（不在 json 通道里）：亚洲指数 `^HSI/000001.SS/^N225/^KS11/^TWII` 现价与涨跌幅都跑 `~/.trend-scout/pct.py yahoo '<代码>'`（一次一个；不抄报价工具的 `previous_close`／`change_pct`，v3.7.65）；**恒生科技用长桥 `HSTECH.HK`**（`pct.py yahoo` 不支持）；铜＝`HG=F`，只代表纽约铜，标题写「纽约」；**Yahoo 只兜现价**；前收只由脚本取（tradfi `--pct 标签=yahoo:代码`、币 `标签=bn:SYM`），外汇按上表「汇率」行——口径单点＝`gate.sh 数字`「涨跌幅只由脚本算」。（亚洲存储行与日元通道不跑；由来→LESSONS「gates 12-06 沉降」）
 - **⚠️ 绝不用裸 `gold`/`oil`/`CL`**（解析成金矿股/Colgate），金用 `XAUT`／`PAXG`@crypto，油用 `yahoo_price CL=F`；`CLUSD` 已废（返回 FRED `DCOILWTICO` 历史值，差 11%）。
 - **期货结算价不用 yahoo 的 `previous_close`**（不随交易日滚动；由来→LESSONS「gates 12-06 沉降」）：结算价用 `followin metrics(keywords=["GC=F"], asset_type=tradfi, categories=[market])` 的 `previousClose`；yahoo 只取现价。
 - **yahoo 两种假数据**：① 偶发返回空对象（无 error 也无 price）——单次空返回先重试 1 次，连续 ≥2 次才算故障；② 亚洲时段「过期收盘复读」——`change` 恰为 0.0 且 `price == previous_close`，此值不能当现价，写现价必须拿别的源交叉（重试无用）；前收按上条取。
@@ -53,7 +53,7 @@
 
 主次以 `gate.sh 时段` 四时段表（铁律⓪：长桥 `quote` 为主，followin 15min 为降级）为准，下面只记降级通道的用法与坑：
 
-- **盘前涨跌分母＝前一常规交易日收盘**（长桥 `pre_market.prev_close`）；顶层 `prev_close` 在盘前是前前日收盘（12-03 QBTS 标 +18% 实约 +11%），`topic.py` premarket_denom 脚本自取前一常规交易日收盘核、差 >0.5% 拦，确属例外备注写「豁免盘前分母:<理由>」（v3.7.52）。**长桥 `pre_market` 块常空——块空＝取数失败，不当 ✅**，盘前改取 `tradingview stock_extended_hours`（下条）。
+- **盘前涨跌分母＝前一常规交易日收盘**（长桥 `pre_market.prev_close`）；顶层 `prev_close` 在盘前是前前日收盘（由来→LESSONS「gates 01-02 沉降」），`topic.py` premarket_denom 脚本自取前一常规交易日收盘核、差 >0.5% 拦，确属例外备注写「豁免盘前分母:<理由>」（v3.7.52）。**长桥 `pre_market` 块常空——块空＝取数失败，不当 ✅**，盘前改取 `tradingview stock_extended_hours`（下条）。
 
 - **followin 盘前/盘后在 history 叶不在 snapshot 叶**：snapshot 恒为 `regular_inactive`；`metrics(keywords=[X], asset_type=tradfi, categories=[market], query="intraday candles", interval="15min", limit=60)` 返回 05:00–19:45 ET 全时段（**时间戳是 ET**）。最后一根盘后 K 线的 close＝盘后价，自比 regular 收盘（16:00 那根的 open）；16:00 那根的高低点横跨收盘，盘后区间从 16:15 起算。
 - **`tradingview stock_extended_hours`**：一次返回 `pre_market`／`regular`／`post_market` 三段带涨跌幅，核数时作交叉。**美股全休市时段（ET 00:00–04:00＝CST 夏令时 12:00–16:00／冬令时 13:00–17:00）字段错位**：`post_market` 为 null，`pre_market` 装的是上一交易日盘后最后一笔——看 `as_of_utc`，落在上一交易日约 23:59 UTC 的就读作盘后价。

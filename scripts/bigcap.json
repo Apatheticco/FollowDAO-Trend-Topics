@@ -1,8 +1,8 @@
 {
   "_doc": "知名大公司名单(12-09 用户定 B):有实在直接诱因的单名涨跌门槛分三档——市值前10(megacap.json)3%;本名单(市值≥2000亿美元、不含前10)5%;其余单名 8%。topic.tradfi_floor 读本文件;as_of 超 14 天提示复核,周六周报时与 megacap.json 一起按实测市值刷新。",
-  "as_of": "2026-12-26",
-  "source": "12-26 周报备料:长桥 calc_indexes 总市值(12-24 收盘),复核线附近 31 家,其余沿用",
-  "cut": "≥2000亿美元。12-26 复核(亿美元):MCD 2026(12-19 曾跌到 1994、当时未移出,现回到线上,继续留)、AXP 2056、BABA 2122、LRCX 2237、LIN 2233、SHOP 2316、AMAT 2342、DIS 2353、SAP 2366、GS 2385、WFC 2414、TM 2598、MS 2649、TXN 2684、IBM 2689、CAT 2692、NFLX 2731、AZN 2768、RTX 2852、PM 2874、ANET 2963、INTC 2999、PLTR 5016、CSCO 5253、AMD 7969、JPM 8280、MU 8595、WMT 9875、BRK.B 12679、LLY 12707 均过线;线下仍未进:PEP 1937、ABT 1882、KLAC 1810。未复核其余在册公司;TSLA 15542 亿仍第11",
+  "as_of": "2027-01-02",
+  "source": "01-02 周报备料:长桥 calc_indexes 总市值(美股 2026-12-31 收盘,01-01 元旦休市)",
+  "cut": "≥2000亿美元。01-02 扩大候选后新收 10 家,长桥与 FMP 两源市值一致过线(亿美元,长桥):PANW 4220、MRK 3390、SHEL 2790、CRWD 2760、TMO 2670、AMGN 2540、RY 2490、DELL 2230、VZ 2120、GEV 2120。贴线仍留:AXP 2003.5、MCD 2036.5、BABA 2044.7;线下未收:BHP 1920、ABT 1916、PEP 1901、ARM 1840、C 1840、TMUS 1810、KLAC 1750。长桥查不到、沿用旧名单未复核:005930.KS、000660.KS、RHHBY、NSRGY、LVMUY。无移出;TSLA 15400 亿仍第11",
   "floor_pct": 5,
   "other_pct": 8,
   "names": {
@@ -222,6 +222,44 @@
     "TSLA": [
       "特斯拉",
       "Tesla"
+    ],
+    "PANW": [
+      "Palo Alto Networks",
+      "派拓网络"
+    ],
+    "MRK": [
+      "默沙东",
+      "Merck"
+    ],
+    "SHEL": [
+      "壳牌",
+      "Shell"
+    ],
+    "CRWD": [
+      "CrowdStrike"
+    ],
+    "TMO": [
+      "赛默飞",
+      "Thermo Fisher"
+    ],
+    "AMGN": [
+      "安进",
+      "Amgen"
+    ],
+    "RY": [
+      "加拿大皇家银行",
+      "Royal Bank of Canada"
+    ],
+    "DELL": [
+      "戴尔",
+      "Dell"
+    ],
+    "VZ": [
+      "威瑞森",
+      "Verizon"
+    ],
+    "GEV": [
+      "GE Vernova"
     ]
   }
 }

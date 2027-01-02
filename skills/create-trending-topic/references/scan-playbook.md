@@ -5,8 +5,8 @@
 ## 并发编排（v3.7.38 由 gates 闸:并发编排、闸:调用约束「单 turn 齐发」沉入；通道存在性与参数以 channels.json 为准）
 
 - **轻扫**：只跑 light=true 通道（`checklist.sh start 轻扫`），一个 turn 齐发；要建题时再单独取价（`gate.sh 排班`）。
-- **刷新**（v2.8.9 单 turn 齐发）：B0 机审（`b0-audit --fetch`；console 手调只作它失败时的兜底）＋B1/B2 followin（每批塞满 ≤5 槽）＋`okx.py movers`（直连）＋A1 `tw-dump.py` 双栈**同一条消息齐发**——各批无数据依赖，分波纯浪费，墙钟=最慢一路（全轮 4-5min）；油 `yahoo_price CL=F` 不占 followin 槽。两大违规：① 单 call 单 turn 逐个调、call 间夹叙述；② 首扫 W2-W4 只等 followin 前一波返回即续发，不等其他通道（B0/A1/okx/TG 与 W1 同发）。
-- **首扫**：4 波 followin **每波严格塞满 5 槽**（v2.5.1——别欠装、别为 1 个 call 单开一波；spx 必 fail→SPY/QQQ/DIA 兜底预判直塞 W1）：W1 价格核心（＋B0＋A1＋油同波起）→ W2 事件 → W3 econ 日历。涨跌榜走 `okx.py movers`（不占 followin 槽）；板块矩阵按需手拉（长桥 `quote`），首扫时美股已收盘，过线由 `coverage.py` 漏建对账覆盖（12-26）。
+- **刷新**（v2.8.9 单 turn 齐发）：B0 机审（`b0-audit --fetch`；console 手调只作它失败时的兜底）＋B1/B2 followin（每批塞满 ≤5 槽）＋`okx.py movers`（直连）＋A1 `tw-dump.py` 双栈**同一条消息齐发**——各批无数据依赖，分波纯浪费，墙钟=最慢一路（全轮 4-5min）；油 `yahoo_price CL=F` 不占 followin 槽。两大违规：① 单 call 单 turn 逐个调、call 间夹叙述；② 首扫 W2–W3 只等 followin 前一波返回即续发，不等其他通道（B0/A1/okx/TG 与 W1 同发）。
+- **首扫**：3 波 followin **每波严格塞满 5 槽**（v2.5.1——别欠装、别为 1 个 call 单开一波；spx 必 fail→SPY/QQQ/DIA 兜底预判直塞 W1）：W1 价格核心（＋B0＋A1＋油同波起）→ W2 事件 → W3 econ 日历。涨跌榜走 `okx.py movers`（不占 followin 槽）；板块矩阵按需手拉（长桥 `quote`），首扫时美股已收盘，过线由 `coverage.py` 漏建对账覆盖（12-26）。
 - **A1 双栈走 `tw-dump.py` 直连（约 8 秒，不起子进程）**，W1 波就起；list ID 与参数见 channels.json。
 - **W-HL 条件触发三选一**（json guard 同步）：①美股非 regular 时段轮 ②followin `no_match`（A股/pre-IPO/韩指）③需 OI/成交额判资金流向。铁律：`dex="xyz"` 不可省（xyz 标的不在主 universe，直查 `allMids` 会误判"不存在"）；**主锚仍是正股**、文案必标口径（盘后/24h）；`prevDayPx`＝滚动 24h 与当日涨跌幅**口径不同不得混写同一句**（v2.9.10 同族）；薄盘先看 OI/成交额再用价；**拿得到盘后价 ≠ 该改题**（v2.7.8 例外才改）。UNITREE 误判／`11513` 三源对齐／点差实测全文沉 LESSONS v2.9.78。
 - **⚠️ 首扫完整性**：跨天首轮不因「对话驱动/上轮刚扫过」缩水——判据：至少覆盖 W1 全通道＋event-watch 全部到期项；轻扫只在排班轻扫时点或用户点名时跑（`gate.sh 排班`），跨天首轮不得降成轻扫（由来→LESSONS「gates 12-12 沉降」）。
@@ -14,7 +14,7 @@
 ## Followin 调用细节（10-24 对 schema 实测）
 
 - **news**：没有 `categories`；`sort_by` 有（带 query：time 默认／relevance；空 query 热榜：hot 默认／time）。生产用 `verbosity="concise"`（每字段 200 字；standard 是 600）＋ `limit≤15`。
-- **news TG**（`sources=["telegram"]`）：返回字段 `tg_category / author_name / content / _source_quality / published_ts`，**没有 username**，按 `author_name` 过滤去重。query 必须是具体币种/资产词（泛词返回 degraded 0 条）；**TG 通道主路与填法见 json「TG探针或兜底」**（11-07 Q14：从全源 news 抽 TG 条目）。
+- **news TG**（`sources=["telegram"]`）：返回字段 `tg_category / author_name / content / _source_quality / published_ts`，**没有 username**，按 `author_name` 过滤去重。query 必须是具体币种/资产词（泛词返回 degraded 0 条）；**TG 通道主路与填法见 json「TG探针或兜底」**（全源 news 里的 TG 条目＋每轮单拉 telegram 的条数）。
 - **tradfi 新闻**：`news(asset_type="tradfi")` 返回的是我方看板下游（热榜＝看板），不能当新闻源，已从批次砍掉；美股新闻用 `news(query=<当周热点词>, 不传 asset_type)`，词按当周热点自拟（例：`"NVIDIA chip export China"`、`"earnings beat miss guidance"`）；degraded／0 条时改用金十 `search_flash`（channels.json「news美股兜底」fallback）。
 - **metrics 价格调用一律加 `categories=["market"]`**——不加会扇出 macro＋fundamentals，tradfi 几只股就溢出上下文。keywords ≤5／批的硬约束 → `gate.sh 调用约束`。
 - **大宗裸词会解析成同名股票**，取数写法→`references/data-quickref.md`；美元 `DXY`。
@@ -31,7 +31,7 @@
 ## 链上候选
 
 - 准入红线（地址级链上流水整体剔除，金额≠信息价值）以 `gate.sh A闸`「撤因闸的优先级」条为唯一口径（v3.5.1 已扩到单一地址/巨鲸/大户/机构的买入扫货、持仓、浮盈浮亏）。
-- **项目方/基金会/国库/团队的已知钱包**处置自家或生态资产＝当事方事件，**不套红线**（Q22，11-28 用户定）：无价格腿记「缺价格腿」并 `event.sh add` 挂复查，有价格腿按 `gate.sh 归因` ①a 明确利空建题；其余地址级流水（匿名地址、巨鲸、机构托管）仍按红线判，确非项目方的备注写「非项目方:<理由>」。解锁、抛售公告等走事件日历／预告题路径，财库周报类另过 `gate.sh 时效` 内容时效。
+- **项目方/基金会/国库/团队的已知钱包**不套链上红线，处置见 `gate.sh A闸`「↩️ 反向边界」。解锁、抛售公告等走事件日历／预告题路径，财库周报类另过 `gate.sh 时效` 内容时效。
 
 ## 推特双栈（A1）
 
