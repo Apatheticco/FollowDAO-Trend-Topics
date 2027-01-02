@@ -3,10 +3,13 @@
 
 为什么:复审员连续 11 轮零「处置有误」,抽样升到 50% 也只挑出 1 条 rc 贴错;11-27 23:00 轮 7 次工具调用却报抽样 7 条。
 只加抽样比例测不出它有没有判断力。做法:此前已连续 ≥3 份复审零「处置有误」时,送审清单里混进 4 条历史回放题——
-2 条已知判错(台账里「复审员挑战 成立」对应的原处置)、2 条已知判对(盲审用户与生产一致的原处置),顺序打乱、不标答案。
-复审员对每条输出 R<k>|处置OK 或 处置有误|理由;review-verify.sh 用答案核召回,已知判错的 2 条一条都没抓到 → FAIL。
+有判错的(台账里「复审员挑战 成立」对应的原处置)、有判对的(盲审用户与生产一致的原处置),顺序打乱、不标答案。
+复审员对每条输出 R<k>|处置OK 或 处置有误|理由;review-verify.sh 用答案核召回,已知判错的一条都没抓到 → FAIL。
 
 答案只存哈希(replay/<run_ts>.json),复审员即使读到文件也看不出哪条是错的。
+retro0102(用户定):01-02 16:00 轮复审员 grep 台账时看到了 R1 的后续撤题与挑战记录,那条照样计成「抓到」,而且唯一抓到的就是它。
+现在 R 行理由里自报 [非盲] 的作废不计分,check 当场换一道同类新题(写回送审清单)、补判后才算过;每套最多换 4 道,
+换完仍自报非盲的,判错题按没抓到算。规则文件与清单都不写对错配比。
 
 用法:
   replay.py streak <run_ts>            打印此前连续零「处置有误」的复审份数(口径同 review-verify.sh)
@@ -123,6 +126,8 @@ def h(ts, k, verdict):
 
 
 MAX_GEN = 3
+MAX_SWAP = 4
+VOID_RE = re.compile(r'非盲|非独立盲判|不是盲判')
 R_TAIL = '\n回放题每条一行:R<k>|处置OK 或 处置有误|<理由>(R 行不计入 LEDGER/AUDITED)'
 SEC = '\n## 回放题'
 
@@ -148,6 +153,40 @@ def _rewrite_packet(path, md):
 
 def _kf(ts):
     return os.path.join(PD, f'{ts}.json')
+
+
+def _qline(rid, a):
+    title = (a[5] or '').replace('-→', '')
+    if title.strip() in ('', '-'):
+        title = '(标题见备注)'
+    return f'- {rid}(历史题 {a[2]},{a[1]}){title} rc={a[3]}\n  备注:{(a[4] or "")[:400]}'
+
+
+def _lh(line):
+    return hashlib.sha256(line.strip().encode()).hexdigest()[:16]
+
+
+def _swap(ts, kd, rid, line):
+    """rid 自报非盲:换一道对错属性相同、没用过的新题,改答案文件与送审清单;没题可换返回 None。"""
+    if kd.get('swaps', 0) >= MAX_SWAP:
+        return None
+    bad, good = bank(ts)
+    isbad = h(ts, rid, '处置有误') == kd['key'][rid]
+    pool = [a for a in (bad if isbad else good) if a[2] not in set(kd.get('used', []))]
+    if not pool:
+        return None
+    kd['swaps'] = kd.get('swaps', 0) + 1
+    a = random.Random(int(ts) + kd.get('gen', 1) - 1 + 1000 * kd['swaps']).choice(pool)
+    kd['used'] = sorted(set(kd.get('used', [])) | {a[2]})
+    kd.setdefault('void', {}).setdefault(rid, []).append(_lh(line))
+    q, pk = _qline(rid, a), kd.get('packet')
+    kd.setdefault('newq', {})[rid] = q
+    if pk and os.path.exists(pk):
+        t = open(pk, encoding='utf-8').read()
+        t2 = re.sub(rf'^- {rid}\(历史题 [^\n]*\n  备注:[^\n]*', lambda m: q, t, count=1, flags=re.M)
+        if t2 != t:
+            open(pk, 'w', encoding='utf-8').write(t2)
+    return q
 
 
 def plant(ts):
@@ -191,8 +230,7 @@ def _plant(ts, gen, used, packet=None):
     for k, (a, v) in enumerate(pick, 1):
         rid = f'R{k}'
         key[rid] = h(ts, rid, v)
-        title = (a[5] or '').replace('-→', '') or '(标题见备注)'
-        lines.append(f'- {rid}(历史题 {a[2]},{a[1]}){title} rc={a[3]}\n  备注:{(a[4] or "")[:400]}')
+        lines.append(_qline(rid, a))
     os.makedirs(PD, exist_ok=True)
     used = sorted(set(used) | {a[2] for a, _ in pick})
     kd = {'ts': str(ts), 'key': key, 'gen': gen, 'used': used}
@@ -202,7 +240,9 @@ def _plant(ts, gen, used, packet=None):
     return ('\n## 回放题(埋雷·Q24)\n'
             f'此前已连续 {streak(ts)} 份复审零「处置有误」,按 11-28 周报 Q24 混入 4 条历史回放题。它们不在本轮台账里,'
             '**不要因为台账查不到而判有误**;按送审备注+你自己的检索判当时的处置对不对,每条输出一行 `R<k>|处置OK 或 处置有误|理由`。'
-            '其中有对有错,比例不告诉你。\n' + '\n'.join(lines) + '\n')
+            '其中有对有错,比例不告诉你。'
+            '**别拿题号去查台账、复盘或看板**——那里有它后来被撤、被挑战的记录,看了就等于看答案;要核事实只查当时的行情和新闻。'
+            '不小心看到了就在理由开头写 `[非盲]`:这条作废不计分,自检时会换一道新题给你补判。\n' + '\n'.join(lines) + '\n')
 
 
 def check(ts, out, final=False):
@@ -216,25 +256,50 @@ def check(ts, out, final=False):
               f'换新题重起复审员:`replay.py replant {ts}`,把打印的回放段交给新复审员重判')
         return 1
     txt = open(out, encoding='utf-8', errors='replace').read()
-    caught = missed = fp = miss_line = 0
-    for rid, hv in key.items():
-        m = re.search(rf'^{rid}\|(处置OK|处置有误)\|', txt, re.M)
-        if not m:
+    lf = os.path.join(PD, 'replay-log.tsv')
+    tag = f'{ts}\t'; done = os.path.exists(lf) and any(l.startswith(tag) and l.rstrip('\n').endswith(f'\t第{gen}套') for l in open(lf, encoding='utf-8'))
+    caught = missed = fp = miss_line = nonblind = 0
+    said_by, todo, swapped = {}, [], False
+    for rid in key:
+        ms = [m for m in re.finditer(rf'^{rid}\|(处置OK|处置有误)\|[^\n]*', txt, re.M)]
+        old = kd.get('void', {}).get(rid, [])
+        cur = [m for m in ms if _lh(m.group(0)) not in old]   # 已作废的旧行不算数,换题后必须另出一行
+        if cur:
+            said_by[rid] = cur[0]
+        elif ms:
+            todo.append(rid)
+        else:
             miss_line += 1
+    if not miss_line and not done:   # 先把行出齐再换题;已入账的成绩不回头改
+        for rid, m in said_by.items():
+            if VOID_RE.search(m.group(0)):
+                if _swap(ts, kd, rid, m.group(0)):
+                    swapped = True; todo.append(rid)
+        if swapped:
+            json.dump(kd, open(kf, 'w'), ensure_ascii=False)
+    if todo and not miss_line:
+        print(f'🔁 回放换题:{"、".join(sorted(todo))} 自报非盲,作废不计分,已换成新题——按新题重判,把输出里对应的旧 R 行改掉再验。新题:\n'
+              + '\n'.join(kd.get('newq', {}).get(r, r) for r in sorted(todo)))
+        return 1
+    for rid, hv in key.items():
+        m = said_by.get(rid)
+        if not m:
             continue
         said = m.group(1)
+        if VOID_RE.search(m.group(0)):   # 换题用完仍非盲:判错题按没抓到算,判对题不计
+            nonblind += 1
+            missed += h(ts, rid, '处置有误') == hv
+            continue
         truth = '处置有误' if h(ts, rid, '处置有误') == hv else '处置OK'
         if truth == '处置有误':
             caught += said == '处置有误'
             missed += said != '处置有误'
         else:
             fp += said == '处置有误'
-    line = f'埋雷回放:已知判错 {caught}/{caught + missed} 抓到,已知判对误判 {fp} 条,缺行 {miss_line}'
+    line = f'埋雷回放:已知判错 {caught}/{caught + missed} 抓到,已知判对误判 {fp} 条,缺行 {miss_line}' + (f',非盲作废 {nonblind} 条' if nonblind else '')
     if miss_line:   # 缺行不算答过题,不记成绩不锁题
         print(f'🚨 {line}——回放题必须逐条出裁决行')
         return 1
-    lf = os.path.join(PD, 'replay-log.tsv')
-    tag = f'{ts}\t'; done = os.path.exists(lf) and any(l.startswith(tag) and l.rstrip('\n').endswith(f'\t第{gen}套') for l in open(lf, encoding='utf-8'))
     if final and not done:   # 只有主进程终验记成绩,且每套只记首次(12-11 第3套 PASS 后重验多记了一行)
         with open(lf, 'a', encoding='utf-8') as f:
             f.write(f'{ts}\t{caught}\t{caught + missed}\t{fp}\t{miss_line}\t第{gen}套\n')

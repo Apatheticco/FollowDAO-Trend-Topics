@@ -373,6 +373,26 @@ _rd(){ ACTIONS="$_RL/a.tsv" BLIND="$_RL/b.tsv" REPORTS_DIR="$_RD/rep" REPLAY_DIR
 _p9=$(_rd plant "$RT"); _rans "$_p9" 处置有误 处置OK > "$_RD/good.txt"
 _rd check "$RT" "$_RD/good.txt" --final >/dev/null; _rd check "$RT" "$_RD/good.txt" --final >/dev/null
 n=$((n+1)); [ "$(wc -l < "$_RD/k/replay-log.tsv" | tr -d ' ')" = 1 ] || { echo "❌ replay(retro1211c): 同一套题通过后重验不应再记成绩"; fail=$((fail+1)); }
+# retro0102(01-02 16:00 轮,用户定):复审员自报看过后续记录的 R 行不计分、当场换新题补判;清单与规则文件不写对错配比
+_RV="$TR/rv0102"; mkdir -p "$_RV"; cp "$_RL/a.tsv" "$_RL/b.tsv" "$_RV/"
+for i in 1 2 3 4 5; do printf "170000000110$i\tcull\t9210$i\t归因-伪诱因\t撤$i\t-\n170000000210$i\tnote\t9210$i\t复审员挑战\t成立:撤错$i\t-\n"; done >> "$_RV/a.tsv"
+_rv(){ ACTIONS="$_RV/a.tsv" BLIND="$_RV/b.tsv" REPORTS_DIR="$_RV/rep" REPLAY_DIR="$_RV/k" REPLAY_FORCE=1 python3 "$D/replay.py" "$@"; }
+_rvans(){ for k in R1 R2 R3 R4; do id=$(grep -oE "^- $k\(历史题 [0-9]+" "$_RV/packet.md" | grep -oE '[0-9]+$'); case "$id" in 9200[1-4]|9210*) echo "$k|$1|$3";; *) echo "$k|$2|x";; esac; done; }
+{ echo "# 清单头"; _rv plant "$RT"; echo "回放题每条一行:x"; } > "$_RV/packet.md"; (cd "$D" && REPLAY_DIR="$_RV/k" python3 -c "import replay,sys; replay.remember_packet(sys.argv[1], sys.argv[2])" "$RT" "$_RV/packet.md")
+n=$((n+1)); { grep -q '别拿题号去查台账' "$_RV/packet.md" && grep -q '\[非盲\]' "$_RV/packet.md" && ! grep -qE '[0-9] ?条(已知)?判[错对]' "$_RV/packet.md"; } || { echo "❌ replay(retro0102): 回放段应写明别查台账与 [非盲] 标记、不写配比"; fail=$((fail+1)); }
+_rvans 处置有误 处置OK '[非盲] 看到后续撤题' > "$_RV/o1.txt"; _i1=$(grep -oE '历史题 [0-9]+' "$_RV/packet.md" | sort)
+n=$((n+1)); _o=$(_rv check "$RT" "$_RV/o1.txt" --final); _g=$?; _i2=$(grep -oE '历史题 [0-9]+' "$_RV/packet.md" | sort)
+{ [ $_g -ne 0 ] && echo "$_o" | grep -q '^🔁 回放换题' && [ "$(echo "$_o" | grep -c '^- R')" = 2 ] && ! echo "$_o" | grep -q '已知判' && [ "$(comm -12 <(echo "$_i1") <(echo "$_i2") | grep -c .)" = 2 ] && [ ! -f "$_RV/k/replay-log.tsv" ]; } || { echo "❌ replay(retro0102): 两条非盲应各换新题写回清单、不计分不泄露成绩,得 $_o"; fail=$((fail+1)); }
+n=$((n+1)); _rv check "$RT" "$_RV/o1.txt" --final >/dev/null; [ "$(grep -oE '历史题 [0-9]+' "$_RV/packet.md" | sort)" = "$_i2" ] || { echo "❌ replay(retro0102): 旧行没改就重验不应再换一次题"; fail=$((fail+1)); }
+_rvans 处置有误 处置OK '独立判' > "$_RV/o2.txt"
+n=$((n+1)); _o=$(_rv check "$RT" "$_RV/o2.txt" --final) && echo "$_o" | grep -q '已知判错 2/2' || { echo "❌ replay(retro0102): 新题补判后应按新题计分 2/2,得 $_o"; fail=$((fail+1)); }
+rm -f "$_RV/k/replay-log.tsv"; for i in 1 2; do _rvans 处置有误 处置OK "[非盲] 又看到$i" > "$_RV/o3.txt"; _o=$(_rv check "$RT" "$_RV/o3.txt" --final); _g=$?; done
+n=$((n+1)); { [ $_g -ne 0 ] && echo "$_o" | grep -q '已知判错 0/2 抓到.*非盲作废 2 条'; } || { echo "❌ replay(retro0102): 换题次数用完仍非盲应按没抓到算、FAIL,得 $_o"; fail=$((fail+1)); }
+n=$((n+1)); _ra0102="$(dirname "$D")/skills/create-trending-topic/references/review-agent.md"; [ -f "$_ra0102" ] || _ra0102="$HOME/Desktop/FollowDAO-Trend-Topics/skills/create-trending-topic/references/review-agent.md"; [ ! -f "$_ra0102" ] || { ! grep -qE '[0-9] ?条已知判' "$_ra0102" && grep -q '\[非盲\]' "$_ra0102"; } || { echo "❌ review-agent(retro0102): 不应写回放题对错配比、应写 [非盲] 约定"; fail=$((fail+1)); }
+cat "$_RV/a.tsv" "$TR/a.tsv" > "$_RV/rvact.tsv"; mkdir -p "$_RV/vk"; cp "$TR/rp1207/$T0.json" "$_RV/vk/"
+{ cat "$TR/ok.txt"; printf 'R1|处置有误|[非盲] 查台账看到后续撤题\nR2|处置OK|对\n'; } > "$_RV/void.txt"
+n=$((n+1)); _o=$(ACTIONS="$_RV/rvact.tsv" BLIND="$_RV/b.tsv" RVLOG="$_RV/log.tsv" REPORTS_DIR="$TR/reports" CHECKLOG="$TR/cl.tsv" REPLAY_DIR="$_RV/vk" "$D/review-verify.sh" "$T0" "$_RV/void.txt" 2>&1); _g=$?
+{ [ $_g -ne 0 ] && echo "$_o" | grep -q '^🔁 回放换题:R1 ' && echo "$_o" | grep -q '^- R1(历史题' && ! echo "$_o" | grep -q '已知判' && tail -1 "$_RV/log.tsv" | grep -q '回放换题'; } || { echo "❌ review-verify(retro0102): 复审员自检时非盲行应当场换题并打印新题、不公布成绩,得 $_o"; fail=$((fail+1)); }
 # retro1209(20:00 轮复审员连续 3 次 0/2 abort):题库曾取「状态修正」行和「按挑战改好的那一步」当已知判错——应取被挑战的原处置
 _RB="$TR/rb1209"; mkdir -p "$_RB"
 { printf '1700000000100\tcreate\t91001\t有诱因-多源\t借前日诱因\t-→甲唱衰后反弹\n1700000000101\tupdate\t91001\t状态修正\t建题后推status=0\t-\n'

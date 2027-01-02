@@ -147,6 +147,7 @@ if [ -z "${REVIEW_TOOL_USES:-}" ] && echo "$_RP" | grep -q "埋雷回放"; then
   echo "⏳ 埋雷回放:R 行已齐;召回由主进程终验判定(自检时不公布)"
 else
   echo "$_RP"
+  echo "$_RP" | grep -q "^🔁 回放换题" && { log FAIL "回放换题"; exit 1; }   # retro0102:自报非盲的作废换新题,自检和终验都要补判
   [ "$_rc" -eq 0 ] || { log FAIL "埋雷回放不过"; exit 1; }
 fi
 echo "✅ 复审覆盖完整($TOTAL/$TOTAL)｜台账自取 $L_TOT 行(note $L_NOTE)✔｜抽样自检 $NS 条 ✔"; log PASS "覆盖 $TOTAL 台账 $L_TOT/note$L_NOTE 抽样 $NS"
